@@ -1,0 +1,58 @@
+{
+ "name": "chess-analyzer",
+ "version": "1.0.0",
+ "main": "main.js",
+ "scripts": {
+  "start": "electron .",
+  "dist": "electron-builder",
+  "engine": "node fetch-engine.js",
+  "prestart": "npm run engine",
+  "predist": "npm run engine"
+ },
+ "dependencies": {
+  "chess.js": "1.4.0",
+  "cm-chessboard": "^8.0.0"
+ },
+ "devDependencies": {
+  "electron": "^40.0.0",
+  "electron-builder": "^26.0.0"
+ },
+ "description": "Chess analyzer and bot",
+ "author": "Me",
+ "build": {
+  "appId": "local.chess.analyzer",
+  "productName": "DrzukChess",
+  "files": [
+   "*.js",
+   "index.html",
+   "package.json",
+   "icons/*",
+   "avatars/*"
+  ],
+  "win": {
+   "target": "nsis"
+  },
+  "mac": {
+   "target": "dmg"
+  },
+  "linux": {
+   "target": "AppImage",
+   "category": "Game"
+  },
+  "nsis": {
+   "oneClick": false,
+   "allowToChangeInstallationDirectory": true
+  },
+  "extraResources": [
+   {
+    "from": "engine",
+    "to": "engine"
+   }
+  ],
+  "compression": "maximum",
+  "electronLanguages": [
+   "en-US"
+  ],
+  "afterPack": "after-pack.js"
+ }
+}

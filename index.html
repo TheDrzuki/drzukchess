@@ -1,0 +1,144 @@
+<!doctype html><meta charset="utf-8"><title>DrzukChess</title>
+<style>
+:root{--sq:min(9.6vh,5.6vw);--blue:#4c8dff;--card:#161b24;--line:#262e3d}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;height:100vh;overflow:hidden;display:grid;grid-template-columns:170px auto minmax(0,1fr);gap:20px;padding:16px;background:#0d1016;color:#e8ecf4;font:14px/1.45 system-ui}
+nav,aside{background:var(--card);border-radius:16px;padding:14px}nav{display:flex;flex-direction:column;gap:4px}aside{overflow:auto;padding:20px}
+h1{font-size:16px;margin:4px 8px 16px}h2{font-size:18px;margin:0 0 12px}
+button,select,input,textarea{font:inherit;color:inherit;background:#222a39;border:1px solid var(--line);border-radius:10px;padding:9px 14px;cursor:pointer}
+button:hover{border-color:var(--blue)}.primary{background:var(--blue);color:#fff}
+nav button{text-align:left;background:none;border:0}nav button.on{background:#243557;color:#9dc0ff}#gear{margin-top:auto}
+main{display:flex;gap:10px;align-items:center}.name{height:32px;line-height:32px;font-weight:600}
+#board{display:grid;grid-template-columns:repeat(8,var(--sq));grid-auto-rows:var(--sq);border-radius:6px;overflow:hidden;box-shadow:0 14px 40px #0009;user-select:none;touch-action:none}
+.s{position:relative;display:flex;align-items:center;justify-content:center;background:#e9edcc}.s.d{background:#739552}
+.s.last,.s.sel{box-shadow:inset 0 0 0 100px #ffe94d66}
+.s.dot::after{content:'';position:absolute;width:30%;height:30%;border-radius:50%;background:#0004;pointer-events:none}
+.pc{width:calc(var(--sq)*.92);height:calc(var(--sq)*.92);font-size:calc(var(--sq)*.8);line-height:calc(var(--sq)*.92);text-align:center;filter:drop-shadow(0 2px 2px #0006)}
+.w{color:#fff;text-shadow:0 0 2px #000}.b{color:#111}
+.ghost{position:fixed;transform:translate(-50%,-50%) scale(1.15);pointer-events:none;z-index:9;filter:drop-shadow(0 8px 8px #0008)}
+i{display:inline-block;min-width:20px;border-radius:10px;font:bold 11px/20px system-ui;text-align:center;color:#fff;margin-right:8px}
+.s i{position:absolute;top:2px;right:2px;margin:0}
+#bar{width:14px;height:calc(var(--sq)*8);background:#333a48;border-radius:7px;overflow:hidden;display:flex;align-items:end}#fill{width:100%;height:50%;background:#f4f4f4;transition:height .25s}
+#info:not(:empty){background:#202837;border-radius:12px;padding:12px 16px;margin:0 0 12px}
+#cards,.sum{display:grid;grid-template-columns:1fr 1fr;gap:10px}.card{background:#202837;border-radius:12px;padding:12px;text-align:center;color:#9aa5b8}.card b{display:block;font-size:30px;color:#fff}.card span{display:block}
+#graph{width:100%;height:90px;background:#333a48;border-radius:10px;margin:12px 0;cursor:pointer;fill:#f4f4f4}#graph *{pointer-events:none}
+#graph line{vector-effect:non-scaling-stroke;stroke:var(--blue);stroke-width:2}#graph .mid{stroke:#8888;stroke-width:1}
+#moves{display:grid;grid-template-columns:40px 1fr 1fr;max-height:32vh;overflow:auto;align-items:center}#moves>b{color:#778;font-weight:400}
+.mv{cursor:pointer;padding:5px 8px;border-radius:8px}.mv:hover,.mv.on{background:#29354b}
+table{width:100%;margin-top:12px;border-collapse:collapse}td{padding:5px;border-bottom:1px solid var(--line)}
+input,textarea{width:100%;margin:6px 0;accent-color:var(--blue)}textarea{height:56px}
+.game{display:flex;gap:12px;align-items:center;width:100%;text-align:left;margin-top:8px}.game small{display:block;color:#9aa5b8}
+em{font-style:normal;font-weight:700;width:34px;height:34px;line-height:34px;border-radius:9px;text-align:center;flex:none}.Win{background:#4f8a3c}.Loss{background:#b23b39}.Draw{background:#59627a}
+dialog{background:var(--card);color:inherit;border:1px solid var(--line);border-radius:16px;padding:20px}#settings{width:360px}#promo button{font-size:42px}
+body{background:#302e2b;padding:0 12px 0 0;grid-template-columns:160px auto minmax(0,1fr);font-family:'Segoe UI',system-ui}
+nav{background:#262522;border-radius:0}aside{background:#262522;border-radius:8px;margin:12px 0}
+:root{--card:#262522;--line:#45423e;--blue:#81b64c}
+button,select,input,textarea{background:#3c3a37;border:0;font-weight:600;border-radius:6px}button:hover{background:#4a4845}
+.primary{background:#81b64c;box-shadow:0 4px 0 #5d8a35;font-size:16px}.primary:hover{background:#95c964}
+nav button.on{background:#3c3a37;color:#fff}
+#info:not(:empty),.card,#graph,#bar{background:#3c3a37}#graph{background:#45423e}.mv:hover,.mv.on{background:#45423e}
+.name{display:flex;gap:8px;align-items:center;height:40px}.name::before{content:'♟';width:32px;height:32px;line-height:32px;text-align:center;background:#57534e;border-radius:4px;color:#ccc}
+header{display:flex;gap:8px;align-items:center;margin-bottom:12px}header h2{margin:0 auto 0 0}
+body:not(.reviewing) #bar{visibility:hidden}body.nograph #graph,body.nograph #winpct{display:none}body.nograph #bar{visibility:hidden}
+.s{background:var(--l,#e9edcc)}.s.d{background:var(--d,#739552)}.s.pre{box-shadow:inset 0 0 0 100px #e0453a99}
+.pbar{display:flex;justify-content:space-between;align-items:center}.clock:not(:empty){background:#1d1c1a;padding:4px 14px;border-radius:5px;font-size:22px;font-variant-numeric:tabular-nums}
+body.sepia .pc{filter:sepia(.8) drop-shadow(0 2px 2px #0006)}
+#summary{width:380px;text-align:center}#summary table{margin-bottom:16px}
+.bwrap{position:relative}#arrows{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;opacity:.8}
+.s.red{box-shadow:inset 0 0 0 100px #eb4034bb}
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0}.tiles div{background:#3c3a37;border-radius:8px;padding:10px}.tiles b{display:block;font-size:24px}
+.days{display:flex;align-items:flex-end;gap:2px;height:70px}.days span{flex:1;background:#81b64c;min-height:1px}
+:root{--sq:max(44px,min(calc((100vh - 150px)/8),calc((100vw - 620px)/8)))}
+body{background:radial-gradient(circle at 30% 0,#45403b,#24211f 70%)}
+aside{box-shadow:0 8px 30px #0006}h2{font-weight:800;letter-spacing:-.01em}nav button{padding:12px}
+.game{padding:12px;transition:background .15s}
+body.wood .s{background-image:repeating-linear-gradient(93deg,#0000 0 5px,#3a1f0a22 6px 7px,#0000 8px 13px,#fff1 14px 16px,#0000 17px 23px)}
+body.wood .s:nth-child(3n){background-position:11px 0}
+
+u{position:absolute;text-decoration:none;font:700 11px system-ui;color:#fff;text-shadow:0 0 3px #000;pointer-events:none}.cr{top:2px;left:3px}.cf{bottom:1px;right:3px}
+.mv small{float:right;color:#998}
+#bots button{margin:2px}#bots h3{margin:8px 0 2px;font-size:13px;color:#aaa}.locked{opacity:.4}
+nav button{display:flex;gap:10px;align-items:center}nav img{width:22px;height:22px}#gear{margin-top:auto}
+#settings{width:460px;max-height:88vh;font-size:15px}#settings h3{margin:18px 0 6px;padding-bottom:4px;border-bottom:1px solid var(--line);color:#95c964}#settings label{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:8px 0}#settings input,#settings select{width:230px}
+.subtabs{display:flex;gap:6px;margin-bottom:10px}.subtabs button{flex:1}.subtabs .on{background:#81b64c}
+.game{background:#33312e;gap:14px}.game b{display:block;font-size:15px}.game small{font-size:12px}#online h4,#history h4{margin:16px 0 0;color:#aaa}
+#opStep{text-align:left;font-size:15px;color:#eee;margin:8px 0}#opStep b{display:inline;font-size:18px}
+body.stone .s{outline:2px solid #ffffff40;outline-offset:-5px}body.stone .bwrap::after{content:'';position:absolute;inset:0;pointer-events:none;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 80 80' fill='none' stroke='%23345' stroke-opacity='.25' stroke-width='.2'%3E%3Cpath d='M40 40L31 33 28 22 17 17M31 33L19 36 8 33M40 40L49 34 52 21 63 12M49 34L62 38 74 35M40 40L43 52 36 63 38 77M43 52L55 58 61 70M36 63L22 66'/%3E%3C/svg%3E") 0 0/100% 100%}
+body[data-tx=slate] .s{background-image:linear-gradient(115deg,#fff2,#0000 40%,#0002 60%,#fff1)}
+body[data-tx=denim] .s{background-image:repeating-linear-gradient(45deg,#fff2 0 1px,#0000 1px 4px),repeating-linear-gradient(-45deg,#0002 0 1px,#0000 1px 4px)}
+body[data-tx=parchment] .s{background-image:radial-gradient(circle at 30% 30%,#fff4,#0000 60%,#7a50201f)}
+body[data-tx=carbon] .s{background-image:repeating-conic-gradient(#0003 0 25%,#fff1 0 50%)}
+body[data-tx=lava] .s{background-image:radial-gradient(circle at 70% 80%,#ff6a0055,#0000 60%)}
+body[data-tx=waves] .s{background-image:repeating-radial-gradient(circle at 50% 120%,#0000 0 7px,#fff3 8px 10px)}
+body[data-tx=meadow] .s{background-image:radial-gradient(#2f5d1c33 1.5px,#0000 2px)}
+body[data-tx=tiles] .s{background-image:linear-gradient(135deg,#fff5,#0000 30%,#0000 70%,#0004)}
+body[data-tx=cyber] .s{background-image:linear-gradient(#3ff5ff55 1px,#0000 1px),linear-gradient(90deg,#3ff5ff55 1px,#0000 1px)}
+body[data-tx=treasure] .s{background-image:linear-gradient(120deg,#0000 30%,#fff8 45%,#0000 60%)}
+body[data-tx=carbon] .s{background-size:8px 8px}body[data-tx=meadow] .s{background-size:9px 9px}
+#charBox{display:flex;gap:12px;align-items:flex-end;margin-bottom:12px}#charImg{width:130px;height:130px;flex:none;border-radius:12px}
+#bubble{margin:0 0 24px;background:#fff;color:#262522;border-radius:14px 14px 14px 0;padding:12px 14px;font-size:15px}#bubble:empty{display:none}
+#chars{display:flex;gap:8px}#chars button{text-align:center}#chars img{display:block;width:84px;height:84px}
+body.coached.reviewing #info .why{display:none}
+.goal{display:grid;grid-template-columns:1fr auto;gap:4px 12px;background:#3c3a37;border-radius:10px;padding:12px;margin-top:8px}.goal progress{grid-column:1/-1;width:100%;accent-color:#81b64c}.goal small{color:#bbb}
+#toast{position:fixed;right:20px;bottom:-80px;z-index:20;background:#81b64c;color:#fff;font-weight:700;padding:14px 20px;border-radius:10px;box-shadow:0 8px 24px #0008;transition:bottom .35s}#toast.show{bottom:20px}
+#badge{background:#e0453a;color:#fff;border-radius:10px;padding:0 7px;font-size:12px;margin-left:auto}
+#inbox{position:fixed;left:170px;top:12px;width:340px;max-height:85vh;overflow:auto;z-index:15;background:#262522;border:1px solid #45423e;border-radius:12px;padding:4px 16px;box-shadow:0 12px 40px #000a}#inbox h3{font-size:13px;color:#95c964;margin:14px 0 4px}#inbox p{margin:4px 0 10px}
+.stage{display:flex;gap:12px;align-items:center;width:100%;margin-top:8px}.stage b{flex:1;text-align:left}.stage em{color:#fff}
+.nodes{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;padding:12px 4px;justify-items:center}
+.nodes span{width:42px;height:42px;line-height:36px;text-align:center;border-radius:50%;border:3px solid #55524e;color:#999;font-weight:700}
+.nodes .done{background:var(--c);border-color:var(--c);color:#fff}.nodes .now{border-color:var(--c);color:#fff;box-shadow:0 0 0 4px #81b64c;cursor:pointer}
+.botgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:6px}.botgrid button{padding:8px 4px;text-align:center;margin:0}.botgrid img{display:block;width:62px;height:62px;border-radius:10px;margin:0 auto 4px}.botgrid small{display:block;color:#aaa}
+.crown{width:16px;height:16px;fill:#66635e}.won .crown{fill:#f5c542}
+#bots h3{cursor:pointer;user-select:none}#navPic{border-radius:50%;width:26px;height:26px}
+body.profile main{display:none}body.profile aside{grid-column:2/4}
+#banner{height:180px;border-radius:12px}#myPic{display:block;width:130px;height:130px;border-radius:50%;border:5px solid #262522;margin:-70px auto 6px;position:relative;object-fit:cover}
+.who{display:flex;gap:8px;justify-content:center;align-items:center;flex-wrap:wrap;margin-bottom:12px}.who button:disabled{opacity:.45;cursor:default}#myName{font-size:26px;font-weight:800;margin-right:10px}
+#myName.glow{text-shadow:0 0 8px currentColor,0 0 18px currentColor}#myName.rainbow,#myName.shine{background:linear-gradient(90deg,#ff5e5e,#ffd34d,#5eff8a,#4dc3ff,#c77dff,#ff5e5e);background-size:200% 100%;-webkit-background-clip:text;color:transparent!important;animation:flow 3s linear infinite}
+#myName.shine{background-image:linear-gradient(100deg,#d8a928 40%,#fff 50%,#d8a928 60%)}@keyframes flow{to{background-position:-200% 0}}
+#pics img{width:48px;height:48px;border-radius:50%;margin:3px;cursor:pointer}.cols{display:grid;grid-template-columns:2fr 1fr;gap:20px}
+h1{text-align:center;margin:0 0 10px}.name::before{content:''!important;background:var(--pic,none) center/cover,#57534e!important}
+.start{display:grid;grid-template-columns:7fr 2fr;gap:8px;margin:14px 0}.start button{grid-column:1/-1;padding:14px}.start select{min-width:0;margin:0}
+input[type=range]{appearance:none;height:8px;background:#45423e;border-radius:4px;border:0;padding:0}input[type=range]::-webkit-slider-thumb{appearance:none;width:22px;height:22px;border-radius:6px;background:#81b64c;box-shadow:0 3px 0 #5d8a35;cursor:pointer}
+.botgrid button.on{outline:2px solid #81b64c}.botgrid img[src$="custom.svg"]{background:#45423e}
+.pick{display:grid;grid-template-columns:repeat(auto-fill,48px);gap:6px;max-height:170px;overflow:auto;margin:8px 0 14px}#settings .pick button{width:48px;height:48px;padding:2px}.pick button.on{outline:3px solid #81b64c}
+#settings label:has(#pieces),#settings label:has(#boardTheme){margin-bottom:0}#settings input[type=color]{width:44px;height:32px;padding:2px}
+.gi{width:20px;height:20px;fill:none;stroke:#95c964;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;vertical-align:-4px}#flames button{width:40px;height:34px;padding:0;margin:2px;color:#222;font-size:11px}#flames button:disabled{opacity:.25}
+button{transition:filter .15s}button:hover:not(:disabled){filter:brightness(1.12)}details summary{cursor:pointer;margin:8px 0}[hidden]{display:none!important}
+aside:has(#coachPanel[hidden]) #coachButtons{display:none}#coachButtons{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+.start2{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0}.moment{background:#3c3a37;border-left:4px solid #e8872b;border-radius:8px;padding:10px;margin:8px 0}
+.training .browse,.lesson{display:none}.training .lesson{display:block}#opList .game small{display:block;max-width:420px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#opList .game{border-left:0;padding:14px}
+#opTitle{font-size:19px;margin:14px 0 6px}#opBar{width:100%;accent-color:#81b64c}#opChips{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0;align-items:center}#opChips b{color:#888}#opChips span{background:#3c3a37;padding:4px 10px;border-radius:6px;font-weight:700}#opChips .done{color:#95c964}#opChips .now{background:#81b64c;color:#fff}
+.lesson #opStep{font-size:16px;line-height:1.6;padding:16px}.lesson #opStep p{margin:0 0 10px;color:#bbb}#opPlan{border-left:4px solid #81b64c;padding-left:12px;color:#ccc}
+#banner{display:grid;grid-template-columns:repeat(12,1fr);grid-template-rows:repeat(4,1fr);overflow:hidden;position:relative}#banner span{position:absolute;inset:0}
+#bots .botgrid button{position:relative}#bots .botgrid small{position:absolute;top:4px;right:4px;background:#000b;color:#fff;border-radius:6px;padding:0 5px;font-size:11px;font-weight:700}
+#bubble{white-space:pre-line;flex:1;line-height:1.5}#charBox{align-items:flex-start}
+</style>
+<nav><h1><svg viewBox="0 0 100 120" width="110" aria-label="DrzukChess"><g fill="#81b64c"><circle cx="50" cy="24" r="20"/><path d="M34 42h32l-6 10q4 30 22 45H18q18-15 22-45z"/><rect x="8" y="98" width="84" height="18" rx="6"/></g><g fill="#fff" font-family="Segoe UI,sans-serif" font-weight="900" text-anchor="middle"><text x="50" y="80" font-size="15">DRZUK</text><text x="50" y="94" font-size="13">CHESS</text></g></svg></h1><button id="bell" title="Notifications"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="#95c964" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 16v-5a6 6 0 0 1 12 0v5l2 2H4zM10 21h4"/></svg>Notifications<span id="badge" hidden></span></button><button id="tab-play" class="on"><img src="icons/play.svg" alt="">Play bots</button><button id="tab-coach"><img src="icons/coach.svg" alt="">Coach</button><button id="tab-puzzle"><img src="icons/puzzle.svg" alt="">Puzzles</button><button id="tab-games"><img src="icons/games.svg" alt="">My games</button><button id="tab-opening"><img src="icons/opening.svg" alt="">Openings</button><button id="tab-stats"><img src="icons/stats.svg" alt="">Statistics</button><button id="tab-awards"><img src="icons/awards.svg" alt="">Achievements</button><button id="tab-profile"><img id="navPic" alt="">Profile</button><button id="gear"><img src="icons/gear.svg" alt="">Settings</button></nav>
+<main><div id="bar"><div id="fill"></div></div><div>
+<div class="pbar"><div class="name" id="top"></div><b class="clock" id="ctop"></b></div><div class="bwrap"><div id="board"></div><svg id="arrows" viewBox="0 0 8 8"></svg></div><div class="pbar"><div class="name" id="bottom"></div><b class="clock" id="cbottom"></b></div>
+<button id="prev">◀ Back</button> <button id="next">Next ▶</button> <button id="takeback" hidden>↶ Takeback</button> <button id="flip">Flip board</button> <button id="resign" hidden>⚑ Resign</button> <button id="offer" hidden>½ Draw</button></div></main>
+<aside><div id="charBox" hidden><img id="charImg" alt=""><p id="bubble"></p></div><div id="coachButtons"></div><p id="info"></p>
+<section id="gamesPanel" hidden><h2>My games</h2><div class="subtabs"><button id="gOnline" class="on">Chess.com games</button><button id="gBot">Bot games</button></div><div id="online"><button id="load">Refresh</button><div id="list"></div><button id="more" hidden>Load 200 more</button></div><div id="history" hidden></div><h2 style="margin-top:20px">Paste a PGN</h2><textarea id="pgn" placeholder="Or paste a PGN here"></textarea><button id="review" class="primary">Analyze game</button></section>
+<section id="reviewPanel" hidden><header><h2>★ Game Review</h2><button id="wg"></button><button id="close">✕ Close</button></header><label>Coach <select id="coachPick"><option value="">No coach</option><option>Makoz</option><option>Nisute</option></select></label><div id="cards"></div><svg id="graph" viewBox="0 0 300 60" preserveAspectRatio="none"></svg><div id="moves"></div><div id="times"></div><table id="counts"></table>
+</section>
+<section id="playPanel"><h2>Play a bot</h2><div id="bots"></div><div id="customBox" hidden><label>Custom Elo <output id="eloOut">1000</output><input id="elo" type="range" min="100" max="2000" step="50" value="1000"></label></div>
+<div class="start"><button id="play" class="primary">New game</button><select id="tc"><option value="0">No timer</option><option value="60+0">1 min</option><option value="180+2">3 | 2</option><option value="300+0">5 min</option><option value="600+0">10 min</option><option value="900+10">15 | 10</option></select><select id="side"><option value="w">Play White</option><option value="b">Play Black</option></select></div><details><summary>More options</summary><button id="analyzeBot">Analyze my moves</button></details><button id="rematch" hidden></button></section>
+<section id="puzzlePanel" hidden><h2>Puzzles</h2><p><button id="pzRated">Rated levels</button> <button id="pzOwn">My mistakes</button> <select id="theme"><option value="">Follow the level path</option></select></p><div class="card"><b id="level"></b><span id="pzProgress"></span></div><p id="pzText"></p><button id="pzNext" class="primary">Next puzzle</button> <button id="pzHint">Hint</button><div id="map"></div></section>
+<section id="openingPanel" hidden><h2>Opening trainer</h2><div class="browse"><input id="opSearch" placeholder="Search openings and variations"><div class="start2"><select id="opKind"><option value="">All openings</option><option value="gambit">Gambits</option><option value="trap">Traps</option></select><select id="opSide"><option value="w">Train as White</option><option value="b">Train as Black</option></select></div><div id="opList"></div></div>
+<div class="lesson"><button id="opBack">← All openings</button><h3 id="opTitle"></h3><progress id="opBar"></progress><div id="opChips"></div><div id="opStep" class="card"></div><p id="opText"></p><p id="opPlan"></p><button id="opHint">💡 Show move</button> <button id="opAgain">⟳ Restart</button><label><input type="checkbox" id="guided" checked style="width:auto"> Coach shows each move</label></div></section>
+<section id="profilePanel" hidden><div id="banner"></div><img id="myPic" alt="">
+<p id="playTime" style="text-align:center;color:#aaa;margin:0 0 6px"></p><div class="who"><span id="myName"></span><button disabled title="Needs online play">👁 Spectate</button><button disabled title="Needs online play">➕ Add friend</button><button disabled title="Needs online play">⚔ Propose game</button></div>
+<details><summary>Edit profile</summary><label>Username <input id="pName" maxlength="20"></label><label>Name colour <input type="color" id="pColor"></label><label>Name effect <select id="pEffect"><option value="">None</option><option value="glow">Glow</option><option value="rainbow">Rainbow</option><option value="shine">Shine</option></select></label><label>Background <select id="pBanner"></select></label><label>Upload picture <input type="file" id="pFile" accept="image/*"></label><div id="pics"></div></details>
+<div class="cols"><div><h3>Match history</h3><div id="pGames"></div></div><div><h3>Friends</h3><input placeholder="Search players (needs online play)" disabled><p>No friends yet. Adding friends needs online play.</p></div></div></section>
+<section id="coachPanel" hidden><h2>Play with a coach</h2><div id="coachList" class="botgrid"></div><label>Strength <output id="coachEloOut">800</output><input id="coachElo" type="range" min="100" max="2000" step="50" value="800"></label><div class="start2"><select id="coachSide"><option value="w">Play White</option><option value="b">Play Black</option></select><button id="coachStart" class="primary">Start lesson</button></div><div id="coachNotes"></div></section>
+<section id="awardsPanel" hidden><h2>Achievements</h2><div id="awards"></div></section>
+<section id="statsPanel" hidden><h2>Statistics</h2><div id="weak"></div><select id="period"><option value="7">7 days</option><option value="30" selected>30 days</option><option value="36500">All time</option></select> <button id="refresh">Refresh</button>
+<p><button id="batch" class="primary">Analyze all unanalyzed games</button> <button id="stop">Stop</button></p><p id="progress"></p><div id="stats"></div></section>
+</aside>
+<dialog id="settings"><h2>Settings</h2><h3>Account</h3><label>chess.com username<input id="user"></label><button id="save" class="primary">Save username</button><h3>Appearance</h3><label>Pieces<select id="pieces"><option value="standard">Standard</option><option value="staunty">Staunty</option><option value="bubblegum">Bubblegum</option><option value="mint">Mint jelly</option><option value="ocean">Ocean jelly</option><option value="royal">Gold and obsidian</option><option value="sepia">Sepia</option><option value="symbols">Symbols</option><option value="jade">Jade and ivory</option></select></label><div id="piecesGrid" class="pick"></div><label>Board<select id="boardTheme"><option value="#c2a276,#84603f,wood">Walnut wood</option><option value="#d9b98c,#7a4f2e">Walnut</option><option value="#eeeae3,#a9a59e">Marble</option><option value="#e6f4f8,#86b7c9">Ice</option><option value="#ecd9ae,#c29a5b">Sand</option><option value="#f2d8d0,#a84a45">Cherry</option><option value="#3b3f5c,#1d2036">Midnight</option><option value="#f7d9e6,#d678a3">Candy</option><option value="#e9edcc,#739552">Green</option><option value="#f0d9b5,#b58863">Brown</option><option value="#dee6ef,#6f8fb4">Blue</option><option value="#ece6f5,#8877b7">Purple</option><option value="#dcdcdc,#8b8b8b">Gray</option><option value="#e3ead5,#93a39a,stone">Cracked stone</option></select></label><div id="boardThemeGrid" class="pick"></div><details><summary>Make your own pieces</summary><select id="cShape"><option>Pixel</option><option>Geo</option><option>Gothic</option></select> White <input type="color" id="cWf" value="#ffffff"><input type="color" id="cWe" value="#222222"> Black <input type="color" id="cBf" value="#333333"><input type="color" id="cBe" value="#eeeeee"><button id="saveSet">Save pieces</button></details><details><summary>Make your own board</summary><input type="color" id="cL" value="#eeeed2"><input type="color" id="cD" value="#769656"><button id="saveBoard">Save board</button></details><h3>Sound</h3><label>Volume<select id="volume"><option value="0">Off</option><option value="0.4">Low</option><option value="1">Normal</option><option value="1.8">Loud</option></select></label><h3>Engine</h3><label><button id="install">Install Stockfish</button><span id="status"></span></label><label>CPU cores for analysis<select id="threads"></select></label><label>Review depth<select id="depth"><option value="10">10 (fast)</option><option value="14" selected>14</option><option value="18">18 (slow, deeper)</option></select></label><label>Bulk depth<select id="bulk"><option value="8">8 (fastest)</option><option value="10" selected>10</option><option value="12">12</option></select></label><form method="dialog"><button>Done</button></form></dialog>
+<dialog id="promo"><form method="dialog"><button value="q">♛</button><button value="r">♜</button><button value="b">♝</button><button value="n">♞</button></form></dialog>
+<svg width="0" height="0" style="position:absolute"><filter id="pink" color-interpolation-filters="sRGB"><feColorMatrix values=".07 .24 .02 0 .61  .1 .34 .03 0 .18  .08 .28 .03 0 .39  0 0 0 1 0"/></filter></svg>
+<dialog id="summary"></dialog>
+<div id="inbox" hidden></div>
+<div id="toast"></div>
+<script type="module" src="renderer.js"></script>
