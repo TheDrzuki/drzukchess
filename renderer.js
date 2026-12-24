@@ -50,11 +50,25 @@ function draw() {
   showClocks();
 }
 const reds = new Set(), arrows = new Set();
+// pick the arrow colour that stands out most from the current board
+function arrowColour() {
+  const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+  const board = (localStorage.getItem('boardTheme') || '#e9edcc,#739552').split(',').slice(0, 2).map(rgb);
+  const gap = c => Math.min(...board.map(b => Math.hypot(...rgb(c).map((v, i) => v - b[i]))));
+  return ['#ffaa00', '#1f6fe5', '#e0342b', '#8e2fd0'].sort((x, y) => gap(y) - gap(x))[0];
+}
 function drawArrows() {
   const xy = s => { const x = 'abcdefgh'.indexOf(s[0]), y = 8 - s[1]; return flipped ? [7.5 - x, 7.5 - y] : [x + .5, y + .5]; };
-  const colours = { '': '#ffaa00', green: '#2e9e3f', red: '#e0342b', blue: '#2b7de0' };
-  $('arrows').innerHTML = Object.entries(colours).map(([k, c]) => `<marker id="head${k}" viewBox="0 0 4 4" refX="2.5" refY="2" markerWidth="2.6" markerHeight="2.6" orient="auto"><path d="M0 0L4 2L0 4z" fill="${c}"/></marker>`).join('') +
-    [...arrows].map(a => { const [move, k = ''] = a.split(':'), [p, q] = [xy(move), xy(move.slice(2))]; return `<line x1="${p[0]}" y1="${p[1]}" x2="${q[0]}" y2="${q[1]}" style="stroke:${colours[k]};stroke-width:.17" marker-end="url(#head${k})"/>`; }).join('');
+  const colours = { '': arrowColour(), green: '#1f9d3a', red: '#e0342b', blue: '#1f6fe5' };
+  $('arrows').innerHTML = Object.entries(colours).map(([k, c]) => `<marker id="head${k}" viewBox="0 0 4 4" refX="2.5" refY="2" markerWidth="2.6" markerHeight="2.6" orient="auto"><path d="M0 0L4 2L0 4z" fill="${c}" stroke="#fff" stroke-width=".25"/></marker>`).join('') +
+    [...arrows].map(a => {
+      const [move, k = ''] = a.split(':'), p = xy(move), q = xy(move.slice(2)), dx = Math.abs(q[0] - p[0]), dy = Math.abs(q[1] - p[1]);
+      // knight moves bend: long leg first
+      const bend = Math.min(dx, dy) === 1 && Math.max(dx, dy) === 2 ? (dx === 2 ? [q[0], p[1]] : [p[0], q[1]]) : null;
+      const points = [p, ...(bend ? [bend] : []), q].map(v => v.join(',')).join(' ');
+      const line = (colour, width, extra = '') => `<polyline points="${points}" fill="none" stroke="${colour}" stroke-width="${width}" stroke-linejoin="round" stroke-linecap="round" ${extra}/>`;
+      return line('#ffffffaa', .24) + line(colours[k], .16, `marker-end="url(#head${k})"`);
+    }).join('');
 }
 function mark() {
   drawArrows();
@@ -1299,6 +1313,7 @@ saveNotes();
 // profile. Developers can add backgrounds to this list; a real admin panel needs the online backend
 const BANNERS = { Forest: '#2f6b45', Ocean: '#245a8d', Sunset: 'linear-gradient(120deg,#ff8a3d,#c2327a)', Night: 'linear-gradient(120deg,#151a3a,#4b3a6b)', Crimson: '#8c1c2b', Gold: 'linear-gradient(120deg,#8a6a10,#f3d46b)' };
 for (const o of $('boardTheme').options) { const [l, d] = o.value.split(','); BANNERS[o.text + ' board'] = `conic-gradient(${d} 25%,${l} 0 50%,${d} 0 75%,${l} 0) 0 0/60px 60px`; }
+Object.assign(BANNERS, { Slate: '#4a5568', Mint: '#3fa88a', Plum: '#6b3a78', Coral: '#d9604c', Steel: 'linear-gradient(120deg,#394a5a,#9fb3c4)', Aurora: 'linear-gradient(120deg,#0f8f7a,#4a5bd4,#a24bc4)', Lagoon: 'linear-gradient(120deg,#0b6e8f,#5ed3c6)', Ash: 'linear-gradient(120deg,#222,#666)' });
 const me_ = load_('profile', { name: 'Player', color: '#ffffff', effect: '', banner: 'Forest', pic: '' });
 const piecePic = t => 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40"><rect width="40" height="40" fill="#81b64c"/><g fill="#fff" stroke="#222" stroke-width="2">${pixel(PIXEL[t])}</g></svg>`);
 const PICS = [...Object.keys(PIXEL).map(piecePic), ...Object.keys(POOL).map(n => face(n, 'Static'))];
@@ -1321,6 +1336,7 @@ function showProfile() {
   }
 }
 for (const name of Object.keys(BANNERS)) $('pBanner').add(new Option(name, name));
+for (const colour of ['#2f7fd1', '#c0392b', '#7d4bb5', '#d98a1f']) for (const t of ['n', 'q', 'k']) PICS.push(piecePic(t).replace(encodeURIComponent('#81b64c'), encodeURIComponent(colour)));
 for (const src of PICS) {
   const img = new Image(); img.src = src;
   img.onclick = () => { me_.pic = src; saveProfile(); };
@@ -1580,3 +1596,21 @@ showProfile = (render => () => {
     banner.append(cracks);
   }
 })(showProfile);
+
+// name colour palette
+for (const c of ['#ffffff', '#ff5e5e', '#ff9f43', '#ffd34d', '#81b64c', '#3fd0a8', '#4dc3ff', '#5b7cfa', '#c77dff', '#ff7ac6', '#c0c7d1', '#d8a928']) {
+  const b = document.createElement('button');
+  b.style.background = c; b.title = c;
+  b.onclick = e => { e.preventDefault(); $('pColor').value = c; $('pColor').onchange(); };
+  $('palette').append(b);
+}
+// app theme
+const applyTheme = () => { document.body.dataset.theme = localStorage.getItem('appTheme') || ''; };
+$('appTheme').value = localStorage.getItem('appTheme') || '';
+$('appTheme').onchange = () => { localStorage.setItem('appTheme', $('appTheme').value); applyTheme(); };
+applyTheme();
+// notifications close after 3 seconds without interaction
+let inboxTimer;
+const idleInbox = () => { clearTimeout(inboxTimer); inboxTimer = setTimeout(() => $('inbox').hidden = true, 3000); };
+for (const type of ['pointermove', 'pointerdown', 'wheel', 'scroll']) $('inbox').addEventListener(type, idleInbox, { passive: true });
+$('bell').addEventListener('click', idleInbox);
