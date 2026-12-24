@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, Menu } = require('electron');
+const { app, BrowserWindow, ipcMain, Menu, dialog } = require('electron');
 const fs = require('fs'), path = require('path');
 const { spawn, execFile } = require('child_process');
 const run = require('util').promisify(execFile);
@@ -143,8 +143,21 @@ app.on('second-instance', () => {
   if (w) { if (w.isMinimized()) w.restore(); w.focus(); }
 });
 
+// updates come from GitHub Releases; deleting the newest release rolls everyone back
+function checkForUpdates() {
+  const { autoUpdater } = require('electron-updater');
+  autoUpdater.allowDowngrade = true;
+  autoUpdater.on('error', e => console.log('Update check failed:', e.message));
+  autoUpdater.on('update-downloaded', async info => {
+    const { response } = await dialog.showMessageBox({ type: 'info', title: 'DrzukChess', message: `Version ${info.version} is ready.`, buttons: ['Restart now', 'Later'], cancelId: 1 });
+    if (response === 0) autoUpdater.quitAndInstall();
+  });
+  autoUpdater.checkForUpdates().catch(() => {});
+}
+
 app.whenReady().then(() => {
   Menu.setApplicationMenu(null);
+  if (app.isPackaged) checkForUpdates();
   const w = new BrowserWindow({ width: 1280, height: 840, minWidth: 1000, autoHideMenuBar: true,
     webPreferences: { preload: path.join(__dirname, 'preload.js') } });
   w.loadFile('index.html');
