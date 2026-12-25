@@ -3,7 +3,8 @@ const $ = id => document.getElementById(id);
 const GLYPH = { k: '♚', q: '♛', r: '♜', b: '♝', n: '♞', p: '♟' };
 const VAL = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 100 };
 const TYPES = { Brilliant: ['!!', '#1baca6'], Great: ['!', '#5c8bb0'], Best: ['★', '#81b64c'], Excellent: ['👍', '#81b64c'], Good: ['✓', '#77915f'], Book: ['📖', '#a88865'], Forced: ['→', '#777'], Inaccuracy: ['?!', '#d9a520'], Miss: ['✗', '#e8705f'], Mistake: ['?', '#e8872b'], Blunder: ['??', '#ca3431'] };
-const badge = t => `<i style="background:${TYPES[t][1]}">${TYPES[t][0]}</i>`;
+const MARKS = { Brilliant: 'M8 4v11M16 4v11M8 20h0M16 20h0', Great: 'M12 4v11M12 20h0', Best: 'M12 3l2.7 5.8 6.3.7-4.7 4.3 1.3 6.2L12 16.8 6.4 20l1.3-6.2L3 9.5l6.3-.7z', Excellent: 'M4 11h4v9H4zM8 12l4-8q3 0 2 5h5q2 1 0 9l-2 2H8', Good: 'M4 13l5 5L20 6', Book: 'M12 6C9 4 6 4 3 5v13q5-2 9 1 4-3 9-1V5q-3-1-9 1zv13', Forced: 'M4 12h15M13 5l7 7-7 7', Inaccuracy: 'M4 8q1-5 6-4t1 7q-2 1-2 4M9 20h0M18 4v11M18 20h0', Miss: 'M6 6l12 12M18 6L6 18', Mistake: 'M7 8q1-5 6-4t2 7q-3 2-3 5M12 21h0', Blunder: 'M3 8q0-4 4-4t3 5q-3 2-3 6M7 20h0M14 8q0-4 4-4t3 5q-3 2-3 6M18 20h0' };
+const badge = t => `<i class="mt" style="background:${TYPES[t][1]}"><svg viewBox="0 0 24 24"><path d="${MARKS[t]}"/></svg></i>`;
 let book = null, openings = [];
 async function loadBook() {
   if (book) return;
@@ -103,15 +104,17 @@ function press(e, el, sq) {
   const piece = el.querySelector('.pc'), ghost = piece.cloneNode(true);
   ghost.classList.add('ghost');
   const move = v => { ghost.style.left = v.clientX + 'px'; ghost.style.top = v.clientY + 'px'; };
-  move(e); document.body.append(ghost); piece.style.opacity = .25;
+  const hand = handImage();
+  const follow = v => { move(v); if (hand) { hand.style.left = v.clientX + 'px'; hand.style.top = v.clientY + 'px'; } };
+  follow(e); document.body.append(ghost); if (hand) document.body.append(hand); piece.style.opacity = .25;
   const up = v => {
-    removeEventListener('pointermove', move); removeEventListener('pointerup', up); removeEventListener('pointercancel', up);
-    ghost.remove(); piece.style.opacity = 1;
+    removeEventListener('pointermove', follow); removeEventListener('pointerup', up); removeEventListener('pointercancel', up);
+    ghost.remove(); hand?.remove(); piece.style.opacity = 1;
     const target = document.elementFromPoint(v.clientX, v.clientY)?.closest('.s')?.dataset.sq;
     if (!target || target === sq) return;
     if (exploring || canMove()) { sel = sq; click(target); } else if (canPremove()) setPre(sq, target);
   };
-  addEventListener('pointermove', move); addEventListener('pointerup', up); addEventListener('pointercancel', up);
+  addEventListener('pointermove', follow); addEventListener('pointerup', up); addEventListener('pointercancel', up);
 }
 let premove = null, flagged = false, clock = null, last = 0;
 const over = () => flagged || game.isGameOver();
@@ -157,7 +160,7 @@ setInterval(() => {
   if (!playing || !clock || over()) return;
   const c = game.turn();
   clock[c] -= dt;
-  if (clock[c] <= 0) {
+  if (clock[c] <= 0 && !online) {
     flagged = true; thinking = false; premove = sel = null; token++;
     game.setHeader('Result', c === 'w' ? '0-1' : '1-0');
     $('info').textContent = `${c === 'w' ? 'Black' : 'White'} wins on time`;
@@ -179,7 +182,8 @@ function ended() {
 let audio;
 function tone(freq, at, len, type = 'sine', vol = 0.2) {
   const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime + at;
-  o.type = type; o.frequency.value = freq;
+  const pack = localStorage.getItem('soundPack');
+  o.type = pack === 'arcade' ? 'square' : type; o.frequency.value = freq * ({ deep: 0.6, glass: 2.6, arcade: 1.5 }[pack] || 1);
   g.gain.setValueAtTime(vol * volume(), t); g.gain.exponentialRampToValueAtTime(0.0001, t + len);
   o.connect(g).connect(audio.destination); o.start(t); o.stop(t + len);
 }
@@ -188,7 +192,7 @@ function knock(at, freq, vol) {
   const len = 0.12, buf = audio.createBuffer(1, audio.sampleRate * len, audio.sampleRate), data = buf.getChannelData(0);
   for (let i = 0; i < data.length; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / data.length) ** 3;
   const src = audio.createBufferSource(), filter = audio.createBiquadFilter(), g = audio.createGain();
-  src.buffer = buf; filter.type = 'lowpass'; filter.frequency.value = freq * 0.3; g.gain.value = vol * volume();
+  src.buffer = buf; filter.type = 'lowpass'; filter.frequency.value = freq * 0.3 * ({ deep: 0.5, glass: 4, arcade: 2 }[localStorage.getItem('soundPack')] || 1); g.gain.value = vol * volume();
   src.connect(filter).connect(g).connect(audio.destination); src.start(audio.currentTime + at);
   tone(85, at, 0.2, 'sine', 0.1 * vol);
 }
@@ -221,7 +225,7 @@ function makeMove(m) {
   reds.clear(); arrows.clear();
   view = null;
   const made = game.move(m);
-  sound(made.san); react(made);
+  sound(made.san); react(made); effect(made.to);
   const now = performance.now(), used = (now - turnStart) / 1000; turnStart = now;
   if (clock) {
     const t = Math.max(0, clock[c] + clock.inc);
@@ -388,7 +392,7 @@ function go(n) {
 }
 
 $('play').onclick = () => {
-  token++; game = new Chess(); playing = true; thinking = false; sel = null; coachGame = null; botId = Date.now(); gameBot = persona; takebacks = 0;
+  token++; game = new Chess(); playing = true; thinking = false; sel = null; online = null; clearTimeout(pollTimer); $('mpGame').hidden = true; coachGame = null; botId = Date.now(); gameBot = persona; takebacks = 0;
   const you = $('side').value, botName = `${persona.name} (${$('elo').value})`;
   game.setHeader('White', you === 'w' ? 'You' : botName); game.setHeader('Black', you === 'b' ? 'You' : botName);
   evals = []; rated = []; $('moves').innerHTML = ''; $('counts').innerHTML = ''; $('info').textContent = '';
@@ -441,17 +445,17 @@ function showHistory() {
       `${h.color === 'w' ? 'White' : 'Black'} · ${new Date(h.id).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} · ${h.acc ? `accuracy ${h.acc}` : 'not analyzed'}`, () => analyze(h.pgn, h.color === 'b'));
   }
 }
-for (const id of ['gOnline', 'gBot']) $(id).onclick = () => {
-  $('online').hidden = id !== 'gOnline'; $('history').hidden = id !== 'gBot';
-  for (const x of ['gOnline', 'gBot']) $(x).classList.toggle('on', x === id);
+for (const id of ['gOnline', 'gBot', 'gMulti']) $(id).onclick = () => {
+  $('online').hidden = id !== 'gOnline'; $('history').hidden = id !== 'gBot'; $('multi').hidden = id !== 'gMulti';
+  for (const x of ['gOnline', 'gBot', 'gMulti']) $(x).classList.toggle('on', x === id);
 };
 function tab(t) {
-  for (const u of ['games', 'review', 'play', 'stats', 'puzzle', 'opening', 'awards', 'profile', 'coach']) { $(u + 'Panel').hidden = u !== t; $('tab-' + u)?.classList.toggle('on', u === t); }
+  for (const u of ['games', 'review', 'play', 'stats', 'puzzle', 'opening', 'awards', 'profile', 'coach', 'online', 'admin', 'shop', 'events', 'creator']) { $(u + 'Panel').hidden = u !== t; $('tab-' + u)?.classList.toggle('on', u === t); }
   document.body.classList.toggle('reviewing', t === 'review');
   document.body.classList.toggle('profile', t === 'profile');
   showChar();
 }
-for (const t of ['games', 'play', 'stats', 'puzzle', 'opening', 'awards', 'profile', 'coach']) $('tab-' + t).onclick = () => { closeReview(); leavePuzzle(); tab(t); if (t === 'puzzle') enterPuzzle(); if (t === 'opening') { pauseBoard(); showOpenings(); } if (t === 'awards') showAwards(); if (t === 'stats') showWeak(); if (t === 'profile') showProfile(); if (t === 'coach') showCoach(); if (t === 'stats' && !all) loadStats(); };
+for (const t of ['games', 'play', 'stats', 'puzzle', 'opening', 'awards', 'profile', 'coach', 'online', 'admin', 'shop', 'events', 'creator']) $('tab-' + t).onclick = () => { closeReview(); leavePuzzle(); tab(t); if (t === 'puzzle') enterPuzzle(); if (t === 'opening') { pauseBoard(); showOpenings(); } if (t === 'awards') showAwards(); if (t === 'stats') showWeak(); if (t === 'profile') showProfile(); if (t === 'coach') showCoach(); if (t === 'stats' && !all) loadStats(); };
 $('close').onclick = closeReview;
 function graphSetting(off) {
   document.body.classList.toggle('nograph', off);
@@ -956,16 +960,38 @@ const crownRow = n => [1, 2, 3].map(i => `<span class="${i <= n ? 'won' : ''}">$
 function face(name, state) {
   if (['Makoz', 'Nisute', 'Tofix'].includes(name)) return `avatars/${name}${state}.svg`;
   const [, , , voice, skin, hair] = POOL[name];
-  const long = name.length % 2, specs = voice === 'nerdy' || voice === 'calm';
-  const mouth = state === 'Static' ? '<path d="M40 66q10 8 20 0" fill="none"/>' : '<ellipse cx="50" cy="68" rx="9" ry="4" fill="#6e2a2c"><animate attributeName="ry" values="2;7;3;6;2" dur=".6s" repeatCount="indefinite"/></ellipse>';
-  const hand = state === 'Waving' ? `<g fill="${skin}"><path d="M10 72l-4-20 5-1 3 12 1-17h5l1 17 4-14 5 2-4 17q-4 10-16 4z"/><animateTransform attributeName="transform" type="rotate" values="-14 16 80;14 16 80;-14 16 80" dur=".8s" repeatCount="indefinite"/></g>` : '';
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" stroke="#3a2a22" stroke-width="2" stroke-linejoin="round"><rect width="100" height="100" fill="hsl(${name.charCodeAt(0) * 47 % 360},35%,65%)" stroke="none"/>` +
-    (long ? `<path d="M22 80V42q4-30 28-30t28 30v38z" fill="${hair}"/>` : '') +
-    `<path d="M15 100q4-22 35-22t35 22z" fill="hsl(${name.length * 67 % 360},45%,40%)"/><ellipse cx="50" cy="50" rx="23" ry="28" fill="${skin}"/><path d="M25 46q-3-33 25-32t25 32q-8-20-25-19t-25 19z" fill="${hair}"/><circle cx="41" cy="49" r="2.5"/><circle cx="59" cy="49" r="2.5"/>` +
-    (specs ? '<g fill="none"><circle cx="41" cy="49" r="7"/><circle cx="59" cy="49" r="7"/><path d="M48 49h4"/></g>' : '') +
-    (voice === 'grumpy' ? '<path d="M34 39l12 4M66 39l-12 4" fill="none"/>' : '') + mouth + hand + '</svg>';
+  const i = Object.keys(POOL).filter(k => !['Makoz', 'Nisute', 'Tofix'].includes(k)).indexOf(name);
+  // every hairstyle is a layer behind the head plus a cap that overlaps the forehead, so nothing floats
+  const BACK = { long: '<path d="M28 40Q26 17 50 17t22 23l5 32q-11 8-15-6H38q-4 14-15 6z"/>', bob: '<path d="M29 36Q28 16 50 16t21 20l3 23q-10 7-14-5H40q-4 12-14 5z"/>', afro: '<circle cx="50" cy="33" r="25"/>', tail: '<path d="M64 24q22 2 15 42-13-6-10-24z"/>', bun: '<circle cx="50" cy="15" r="9"/>', pigtails: '<circle cx="25" cy="42" r="10"/><circle cx="75" cy="42" r="10"/>', none: '' };
+  const TOP = 'M31 43Q27 17 50 17t19 26';
+  const FRONT = { short: TOP + 'Q66 29 50 28T31 43z', sweep: TOP + 'L65 33Q50 24 34 37z', fringe: TOP + 'L68 34Q50 39 32 34z', part: TOP + 'Q66 28 44 25Q42 33 31 43z',
+    spikes: 'M31 43L28 26l9 2 2-15 9 8 8-11 4 11 12-3-3 10 4 3-4 14Q66 29 50 29T31 43z', curls: 'M31 42q-7-6 0-11-3-10 8-10 3-10 11-5 8-5 11 5 11 0 8 10 7 5 0 11-6-13-19-12t-19 12z', mohawk: 'M44 30Q40 6 52 7t4 23q-6-4-12 0z', bald: '' };
+  const STYLES = [['none', 'sweep'], ['tail', 'part'], ['bob', 'fringe'], ['none', 'short'], ['pigtails', 'fringe'], ['none', 'spikes'], ['bob', 'sweep'], ['none', 'bald'], ['none', 'mohawk'], ['afro', 'short'], ['long', 'part'], ['none', 'curls'], ['bun', 'short'], ['bob', 'sweep'], ['none', 'part'], ['tail', 'fringe'], ['bun', 'sweep'], ['none', 'bald']];
+  const [back, front] = STYLES[i % STYLES.length];
+  const top = `hsl(${i * 67 % 360},45%,${36 + i % 4 * 9}%)`, alt = `hsl(${(i * 67 + 180) % 360},45%,75%)`;
+  const body = `<path d="M13 100Q16 74 36 68h28q20 6 23 32z" fill="${top}"/>`;
+  const neck = `<path d="M43 56h14v14q-7 7-14 0z" fill="${skin}"/>`;
+  const CLOTHES = [
+    `<path d="M36 68q3 14 14 14t14-14q-4-3-8-2-1 9-6 10-5-1-6-10-4-1-8 2z" fill="${top}"/><path d="M45 80l-2 16M55 80l2 14" fill="none" stroke="#2b2a30"/>`,
+    `<path d="M41 68q9 10 18 0" fill="none" stroke="${alt}" stroke-width="4"/>`,
+    `<path d="M40 68l10 11 10-11 4 5-7 9-7-3-7 3-7-9z" fill="#fff"/><path d="M47 80h6l3 16-6 5-6-5z" fill="${alt}"/>`,
+    `<path d="M41 62h18v12q-9 5-18 0z" fill="${top}"/>`,
+    `<path d="M38 68l12 32 12-32-12 6z" fill="${alt}"/><path d="M38 68l12 32 12-32" fill="none" stroke-width="2.5"/>`,
+    `<path d="M20 84q30 6 60 0M16 93q34 7 68 0" fill="none" stroke="${alt}" stroke-width="4"/>`,
+    `<path d="M33 70l8 30M67 70l-8 30" fill="none" stroke="${alt}" stroke-width="6"/><circle cx="39" cy="88" r="2" fill="#fff"/><circle cx="61" cy="88" r="2" fill="#fff"/>`
+  ];
+  const mouth = state === 'Static' ? '<path d="M43 60q7 5 14 0" fill="none"/>' : '<ellipse cx="50" cy="61" rx="7" ry="3" fill="#7a2f33"><animate attributeName="ry" values="1.5;5;2;4;1.5" dur=".6s" repeatCount="indefinite"/></ellipse>';
+  const wave = state === 'Waving' ? `<g fill="${skin}"><path d="M14 76L9 58q0-3 3-2l4 9-1-17q2-3 4 0l2 16 2-18q3-2 4 1l-1 18 5-11q3-1 3 2l-4 17q-6 9-17 3z"/><animateTransform attributeName="transform" type="rotate" values="-12 20 82;12 20 82;-12 20 82" dur=".8s" repeatCount="indefinite"/></g>` : '';
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" stroke="#4a3426" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"><clipPath id="c"><circle cx="50" cy="50" r="49"/></clipPath><g clip-path="url(#c)"><rect width="100" height="100" fill="#9fb0bb" stroke="none"/><g fill="${hair}">${BACK[back]}</g>` +
+    body + neck + CLOTHES[i % CLOTHES.length] +
+    `<ellipse cx="31" cy="44" rx="4" ry="6" fill="${skin}"/><ellipse cx="69" cy="44" rx="4" ry="6" fill="${skin}"/><path d="M32 34q1-14 18-14t18 14v14q-2 18-18 21-16-3-18-21z" fill="${skin}"/>` +
+    (i % 5 === 3 && !['Nora', 'Lulu', 'Vera', 'Freya', 'Ines', 'Rita', 'Yuki', 'Magda'].includes(name) ? `<path d="M36 54q14 8 28 0-3 14-14 16-11-2-14-16z" fill="${hair}" opacity=".6" stroke="none"/>` : '') +
+    `<circle cx="42" cy="43" r="1.8" fill="#3b2b22"/><circle cx="58" cy="43" r="1.8" fill="#3b2b22"/><path d="${voice === 'grumpy' ? 'M36 35l11 4M64 35l-11 4' : 'M37 37q5-3 10 0M53 37q5-3 10 0'}" fill="none" stroke-width="2.4"/><path d="M50 45q-1 6-3 8q3 3 6 0" fill="none"/>` +
+    (voice === 'nerdy' || voice === 'calm' ? '<g fill="none" stroke="#2a2326" stroke-width="2.2"><rect x="35" y="38" width="13" height="10" rx="3"/><rect x="52" y="38" width="13" height="10" rx="3"/><path d="M48 42h4"/></g>' : '') +
+    mouth + (FRONT[front] ? `<path d="${FRONT[front]}" fill="${hair}"/>` : '') + wave + '</g></svg>';
   return 'data:image/svg+xml,' + encodeURIComponent(svg);
 }
+
 let closed = {};
 try { closed = JSON.parse(localStorage.getItem('closed')) || {}; } catch {}
 function drawBots() {
@@ -1071,6 +1097,7 @@ function analyzeUser(color, list, ev, marks) {
     p[name][0] += Math.max(0, Math.min(100, 103.17 * Math.exp(-4.354 * Math.max(0, ev[i].w - (1 - ev[i + 1].w))) - 3.17));
     p[name][1]++;
     if (marks[i] === 'Brilliant') tally.brilliant++;
+    (tally.moves ||= {})[marks[i]] = (tally.moves[marks[i]] || 0) + 1;
   });
   phases[key] = p; localStorage.setItem('phases', JSON.stringify(phases)); saveTally();
 }
@@ -1363,7 +1390,7 @@ for (const id of ['top', 'bottom']) new MutationObserver(() => {
   $(id).style.setProperty('--pic', pic ? `url("${pic}")` : 'none');
 }).observe($(id), { childList: true });
 // in-game buttons and browsing earlier moves
-setInterval(() => { const live = playing && !over() && game.history().length > 0; for (const id of ['resign', 'offer', 'takeback']) $(id).hidden = !live; }, 300);
+setInterval(() => { const live = !online && playing && !over() && game.history().length > 0; for (const id of ['resign', 'offer', 'takeback']) $(id).hidden = !live; }, 300);
 function browse(step) {
   const n = game.history().length, at = Math.max(0, (view ?? n) + step);
   view = at >= n ? null : at; sel = null; draw();
@@ -1385,7 +1412,7 @@ showAwards = (render => () => {
 })(showAwards);
 // visual pickers for pieces and boards, plus custom sets
 async function pickers() {
-  for (const id of ['pieces', 'boardTheme']) {
+  for (const id of ['pieces', 'boardTheme', 'hand', 'fx']) {
     const select = $(id), grid = $(id + 'Grid');
     select.hidden = true; grid.innerHTML = '';
     for (const o of [...select.options]) {
@@ -1393,8 +1420,13 @@ async function pickers() {
       b.title = o.text; b.className = o.value === select.value ? 'on' : '';
       b.onclick = () => { select.value = o.value; select.onchange(); pickers(); };
       grid.append(b);
-      if (id === 'boardTheme') { const [l, d] = o.value.split(','); b.style.background = `conic-gradient(${d} 25%,${l} 0 50%,${d} 0 75%,${l} 0)`; continue; }
+      if (id === 'boardTheme') { const [l, d] = o.value.split(','); b.style.background = `conic-gradient(${d} 25%,${l} 0 50%,${d} 0 75%,${l} 0)`;
+        const tx = o.value.split(',')[2];
+        if (DESIGNS[tx]) b.style.backgroundImage = `${tile(DESIGNS[tx])}, ${b.style.backgroundImage}`;
+        continue; }
       const k = o.value;
+      if (id === 'hand') { b.innerHTML = k ? handArt(k) : '✕'; continue; }
+      if (id === 'fx') { b.innerHTML = fxIcon(k); continue; }
       if (k === 'symbols') { b.textContent = '♞'; continue; }
       const xml = SETS[k] ? design(k) : JELLY[k] ? jelly(...JELLY[k]) : await sf.pieces(k);
       const node = new DOMParser().parseFromString(xml, 'image/svg+xml').getElementById('wn');
@@ -1614,3 +1646,484 @@ let inboxTimer;
 const idleInbox = () => { clearTimeout(inboxTimer); inboxTimer = setTimeout(() => $('inbox').hidden = true, 3000); };
 for (const type of ['pointermove', 'pointerdown', 'wheel', 'scroll']) $('inbox').addEventListener(type, idleInbox, { passive: true });
 $('bell').addEventListener('click', idleInbox);
+
+// ---- designed boards ----
+const tile = inner => `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40' fill='none' stroke-width='1.6'>${inner}</svg>`)}")`;
+const L = "stroke='#ffffff70'", D = "stroke='#00000045'";
+const p = (d, ink = D, extra = '') => `<path d='${d}' ${ink} ${extra}/>`;
+const dots = (list, fill) => list.map(([x, y, r]) => `<circle cx='${x}' cy='${y}' r='${r}' fill='${fill}'/>`).join('');
+const DESIGNS = {
+  slate: p('M0 12l14 3 8-6 18 4M6 40l8-12 12 3 8-9 6 2') + p('M0 14l14 3 8-6 18 4', L),
+  denim: p('M0 10L10 0M0 30L30 0M10 40L40 10M30 40l10-10', L) + p('M0 0l40 40M20 0l20 20M0 20l20 20') + p('M3 3h34v34H3z', L, "stroke-dasharray='3 3'"),
+  parchment: dots([[7, 9, 1], [29, 5, .7], [33, 28, 1.3], [12, 31, .8], [21, 19, .6]], '#6b4a1f66') + p('M2 2q18 4 36 0M2 38q18-4 36 0'),
+  carbon: "<path d='M0 0h20v20H0zM20 20h20v20H20z' fill='#00000030'/>" + p('M0 5h20M0 10h20M0 15h20M25 0v20M30 0v20M35 0v20', L),
+  lava: p('M0 26l9-4 6 8 11-3 4-10 10 3', "stroke='#ff7a00cc'", "stroke-width='2.5'") + p('M15 30l-3 10M30 17L26 0', "stroke='#ffb30099'"),
+  waves: p('M0 12q10-8 20 0t20 0M0 26q10-8 20 0t20 0', L) + p('M0 16q10-8 20 0t20 0M0 30q10-8 20 0t20 0'),
+  meadow: p('M6 34l2-8 2 8M10 34l4-6M28 16l2-8 2 8M32 16l3-5') + dots([[30, 31, 2], [9, 10, 2]], '#ffffffaa'),
+  tiles: p('M2 38V2h36', L, "stroke-width='3'") + p('M2 38h36V2', D, "stroke-width='3'") + p('M20 9l11 11-11 11L9 20z', L),
+  cyber: p('M0 10h12l6 6h10V40M40 8H26L20 2V0M8 40V30l6-6', "stroke='#3ff5ff99'") + dots([[28, 16, 2], [14, 24, 2], [12, 10, 2]], '#3ff5ff'),
+  treasure: "<circle cx='20' cy='20' r='11' stroke='#fff8a0aa'/><circle cx='20' cy='20' r='7' stroke='#00000040'/>" + p('M4 4l4 4M36 4l-4 4M4 36l4-4M36 36l-4-4', L),
+  olive: p('M6 34Q18 22 34 6') + p('M13 27q-9-1-8-8 8 0 8 8zM22 18q9 1 8 8-8 0-8-8zM26 14q-8-1-7-8 7 0 7 8z', D, "fill='#00000022'"),
+  plum: p('M20 2l8 18-8 18-8-18zM2 20l18-8 18 8-18 8z', L), coral: p('M10 40V26l-6-8M10 30l7-7v-9M30 40V30l6-7M30 33l-6-7V16', L),
+  teal: p('M0 10a10 10 0 0 0 20 0a10 10 0 0 0 20 0M-10 25a10 10 0 0 0 20 0a10 10 0 0 0 20 0a10 10 0 0 0 20 0M0 40a10 10 0 0 0 20 0a10 10 0 0 0 20 0', L),
+  graphite: p('M0 8L8 0M0 20L20 0M0 32L32 0M8 40L40 8M20 40l20-20M32 40l8-8'),
+  coffee: [[12, 12], [29, 27]].map(([x, y]) => `<ellipse cx='${x}' cy='${y}' rx='5' ry='7' fill='#3a1f0a55' transform='rotate(35 ${x} ${y})'/>` + p(`M${x - 3} ${y + 4}q1-5 6-8`, L)).join(''),
+  rose: p('M20 20q6-2 4-8-10-2-10 8 2 12 14 8 10-8 2-20-16-8-24 8', L), navy: p('M12 6l2 6h6l-5 4 2 6-5-4-5 4 2-6-5-4h6zM30 26l1 4h4l-3 2 1 4-3-2-3 2 1-4-3-2h4z', L),
+  mustard: p('M10 2h10l5 9-5 9H10l-5-9zM25 11h10l5 9-5 9H25l-5-9zM10 20h10l5 9-5 9H10l-5-9z'),
+  moss: dots([[8, 9, 6], [15, 13, 4], [31, 29, 7], [23, 33, 4]], '#2f4a1f33'), sky: p('M5 16q0-7 8-6 4-8 11-1 9-1 8 7zM16 34q0-5 6-4 3-6 8-1 6 0 6 5z', L, "fill='#ffffff44'"),
+  brick: p('M0 1h40M0 14h40M0 27h40M12 1v13M32 1v13M22 14v13M6 27v13M28 27v13') + p('M0 3h40M0 16h40M0 29h40', L),
+  lavender: p('M20 40V10') + dots([[17, 12, 3], [23, 16, 3], [17, 20, 3], [23, 24, 3], [20, 7, 3]], '#5a3d9a55'),
+  pine: p('M4 14l8-9 8 9 8-9 8 9M4 30l8-9 8 9 8-9 8 9'), peach: dots([[10, 10, 3], [30, 10, 3], [20, 20, 3], [10, 30, 3], [30, 30, 3]], '#ffffff77')
+};
+for (const o of $('boardTheme').options) {
+  const [l, d, tx] = o.value.split(','), name = o.text.toLowerCase();
+  if (DESIGNS[name] && !tx) o.value = `${l},${d},${name}`;
+}
+const boardStyle = document.head.appendChild(document.createElement('style'));
+const light = 'linear-gradient(135deg,#ffffff38,#ffffff00 40%,#00000000 60%,#00000024)';
+boardStyle.textContent = Object.entries(DESIGNS).map(([k, v]) => `body[data-tx="${k}"] .s{background-image:${tile(`<g opacity='.55'>${v}</g>`)},${light};background-size:100% 100%;box-shadow:none}body[data-tx="${k}"] .s.d{background-image:${tile(v)},${light}}`).join('') +
+  '#board{outline:7px solid #00000070;outline-offset:0;margin:7px}.s.last,.s.sel{box-shadow:inset 0 0 0 100px #ffe94d77!important}.s.red{box-shadow:inset 0 0 0 100px #eb4034bb!important}.s.pre{box-shadow:inset 0 0 0 100px #e0453a99!important}';
+// boards saved before they had designs
+const savedBoard = localStorage.getItem('boardTheme'), upgraded = [...$('boardTheme').options].find(o => o.value.startsWith(savedBoard + ','));
+if (upgraded) localStorage.setItem('boardTheme', upgraded.value);
+// ---- drag hands ----
+const HANDS = { light: ['Light skin', '#f6cfae'], tan: ['Tan skin', '#c98f66'], dark: ['Dark skin', '#8d5b3f'], white: ['White glove', '#f4f4f4'], black: ['Black glove', '#34323a'], red: ['Red glove', '#c0392b'], skeleton: ['Skeleton', '#e9e4d0'], zombie: ['Zombie', '#8fbf6a'], ghost: ['Ghost', '#cfe6ff'] };
+for (const [k, [label]] of Object.entries(HANDS)) $('hand').add(new Option(label, k));
+function handArt(k) {
+  const fill = HANDS[k][1];
+  let extra = '';
+  if (['white', 'black', 'red'].includes(k)) extra = '<path d="M55 100l34-14 6 14-34 15z" fill="#ffffff55"/><path d="M58 60l8 20M66 56l8 20" fill="none"/>';
+  if (k === 'skeleton') extra = '<path d="M30 30l8 8M42 52l12-6M46 66l14-7M50 80l16-8M62 62l12 30" fill="none" stroke-width="3"/>';
+  if (k === 'zombie') extra = '<path d="M50 70l14-4M55 66l3 8M68 84l10-3" fill="none"/><circle cx="66" cy="62" r="4" fill="#5d7f45"/>';
+  const arm = k === 'ghost' ? 'M38 68Q30 50 14 30q-4-9 6-9l26 22 4-24q6-10 12 0l2 20 12-6q11 0 7 9l-2 24q12 20 20 70l-14-9-8 12-10-12-10 9q0-35-19-68z'
+    : 'M38 68Q30 50 14 30q-4-9 6-9l26 22 2-26q6-9 12 0l1 24 8-15q11-5 11 6l-4 21q12-2 10 9l-8 20 22 68H60L52 90q-8-6-14-22z';
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 110 145" stroke="#4a3426" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" opacity="${k === 'ghost' ? .75 : 1}"><path d="${arm}" fill="${fill}"/>${extra}</svg>`;
+}
+function handImage() {
+  const k = localStorage.getItem('hand');
+  if (!HANDS[k]) return null;
+  const img = new Image(); img.className = 'hand'; img.src = 'data:image/svg+xml,' + encodeURIComponent(handArt(k));
+  return img;
+}
+// ---- move effects ----
+function effect(square) {
+  const kind = localStorage.getItem('fx');
+  if (!kind) return;
+  setTimeout(() => {
+    const cell = $('board').querySelector(`[data-sq=${square}]`);
+    if (!cell) return;
+    const layer = cell.appendChild(document.createElement('span'));
+    layer.className = 'fx';
+    const frames = kind === 'ripple' ? [{ boxShadow: '0 0 0 0 #fff' }, { boxShadow: '0 0 0 30px #fff0' }]
+      : kind === 'glow' ? [{ boxShadow: 'inset 0 0 30px 14px #ffd54a' }, { boxShadow: 'inset 0 0 0 0 #ffd54a00' }]
+      : [{ transform: 'scale(.3)', border: '6px dashed #ff7a30', opacity: 1 }, { transform: 'scale(1.8) rotate(90deg)', border: '2px dashed #ffd54a', opacity: 0 }];
+    layer.animate(frames, { duration: 550, easing: 'ease-out' }).onfinish = () => layer.remove();
+  }, 30);
+}
+for (const id of ['hand', 'fx']) {
+  $(id).value = localStorage.getItem(id) || '';
+  $(id).onchange = () => localStorage.setItem(id, $(id).value);
+}
+// ---- settings tabs ----
+const dialog = $('settings'), tabBar = document.createElement('div');
+tabBar.className = 'tabs';
+let page;
+for (const node of [...dialog.children]) {
+  if (node.tagName === 'H3') {
+    page = document.createElement('div'); page.className = 'page';
+    const own = page, button = document.createElement('button');
+    button.textContent = node.textContent;
+    button.onclick = () => { for (const x of dialog.querySelectorAll('.page')) x.hidden = x !== own; for (const x of tabBar.children) x.classList.toggle('on', x === button); };
+    tabBar.append(button); node.replaceWith(page);
+  } else if (page && node.tagName !== 'FORM') page.append(node);
+}
+dialog.querySelector('h2').after(tabBar);
+tabBar.firstChild.click();
+// ---- equipped cosmetics on the profile ----
+showProfile = (render => () => {
+  render();
+  const text = id => $(id).selectedOptions[0]?.text || 'Off';
+  const [l, d, tx] = ($('boardTheme').value || '#e9edcc,#739552').split(',');
+  const set = $('pieces').value;
+  const art = SETS[set] ? design(set) : '';
+  const knight = art && new DOMParser().parseFromString(art, 'image/svg+xml').getElementById('wn')?.outerHTML.replace(/ id="wn"/, '');
+  const items = [['Pieces', text('pieces'), knight ? `<i><svg viewBox="0 0 40 40">${knight}</svg></i>` : '<i>♞</i>'],
+    ['Board', text('boardTheme'), `<i style='background:conic-gradient(${d} 25%,${l} 0 50%,${d} 0 75%,${l} 0)'></i>`],
+    ['Theme', text('appTheme'), '<i>🎨</i>'], ['Hand', text('hand'), HANDS[$('hand').value] ? `<i>${handArt($('hand').value)}</i>` : '<i>✋</i>'], ['Effect', text('fx'), '<i>✨</i>']];
+  $('equipped').innerHTML = items.map(([kind, name, pic]) => `<div>${pic}<b>${name}</b><br>${kind}</div>`).join('');
+})(showProfile);
+
+function fxIcon(k) {
+  const art = { '': '<path d="M12 12l16 16M28 12L12 28" stroke="#aaa"/>', ripple: '<circle cx="20" cy="20" r="6"/><circle cx="20" cy="20" r="12" opacity=".6"/><circle cx="20" cy="20" r="18" opacity=".3"/>', glow: '<circle cx="20" cy="20" r="11" fill="#ffd54a" stroke="none"/><circle cx="20" cy="20" r="17" stroke="#ffd54a" opacity=".5"/>', burst: '<path d="M20 3v9M20 28v9M3 20h9M28 20h9M8 8l7 7M25 25l7 7M32 8l-7 7M15 25l-7 7" stroke="#ff7a30"/>' };
+  return `<svg viewBox="0 0 40 40" width="40" height="40" fill="none" stroke="#fff" stroke-width="2.5">${art[k]}</svg>`;
+}
+// ---- deeper statistics ----
+let source = 'chesscom';
+function gamesFor(src) {
+  if (src === 'bots') return history.map(g => {
+    const result = g.pgn.match(/\[Result "(.*?)"/)?.[1];
+    if (!result || result === '*') return null;
+    const rival = g.pgn.match(new RegExp(`\\[${g.color === 'w' ? 'Black' : 'White'} "(.*?)"`))?.[1] || 'Bot';
+    return { time: g.id, rival, type: 'bot', res: result === '1/2-1/2' ? 'd' : result === (g.color === 'w' ? '1-0' : '0-1') ? 'w' : 'l' };
+  }).filter(Boolean).reverse();
+  return (all || []).map(g => {
+    const mine = side(g), theirs = mine === 'white' ? 'black' : 'white';
+    return { time: g.end_time * 1000, rival: g[theirs].username, type: g.time_class, rating: g.rated ? g[mine].rating : null, res: g[mine].result === 'win' ? 'w' : g[theirs].result === 'win' ? 'l' : 'd' };
+  }).sort((a, b) => a.time - b.time);
+}
+function bar(list) {
+  const pct = k => list.length ? list.filter(x => x.res === k).length / list.length * 100 : 0;
+  return `<div class="wdl"><span style="width:${pct('w')}%;background:#81b64c"></span><span style="width:${pct('d')}%;background:#8a8f98"></span><span style="width:${pct('l')}%;background:#ca3431"></span></div><small>${Math.round(pct('w'))}% won · ${Math.round(pct('d'))}% drawn · ${Math.round(pct('l'))}% lost · ${list.length} games</small>`;
+}
+function graph(list) {
+  const r = list.map(x => x.rating).filter(Boolean);
+  if (r.length < 2) return '';
+  const min = Math.min(...r), max = Math.max(...r), span = max - min || 1;
+  return `<small>Rating ${r.at(-1)} (low ${min}, high ${max})</small><svg class="elo" viewBox="0 0 300 70" preserveAspectRatio="none"><polyline points="${r.map((v, i) => `${i / (r.length - 1) * 300},${65 - (v - min) / span * 60}`).join(' ')}"/></svg>`;
+}
+function showDeep() {
+  const list = gamesFor(source);
+  let run = 0, best = 0;
+  for (const g of list) { run = g.res === 'w' ? run + 1 : 0; best = Math.max(best, run); }
+  const rivals = {};
+  for (const g of list) (rivals[g.rival] ||= []).push(g);
+  const [rival, games] = Object.entries(rivals).sort((a, b) => b[1].length - a[1].length)[0] || [];
+  const count = k => games.filter(x => x.res === k).length;
+  const types = [...new Set(list.map(x => x.type))];
+  $('deep').innerHTML = `<div class="subtabs"><button data-s="chesscom" class="${source === 'chesscom' ? 'on' : ''}">Chess.com</button><button data-s="bots" class="${source === 'bots' ? 'on' : ''}">Bots</button></div>` +
+    (list.length ? `<div class="tiles"><div>Current win streak<b>${run}</b></div><div>Longest win streak<b>${best}</b></div></div><div class="moment">Biggest rival: <b></b><br>${count('w')} won, ${count('l')} lost, ${count('d')} drawn</div>` +
+      types.map(t => { const own = list.filter(x => x.type === t); return `<h3>${t === 'bot' ? 'Against bots' : t}</h3>${bar(own)}${graph(own)}`; }).join('') : '<p>No games here yet.</p>') +
+    '<h3>Your moves in analyzed games</h3><table>' + Object.keys(TYPES).map(t => `<tr><td>${badge(t)}${t}</td><td>${tally.moves?.[t] || 0}</td></tr>`).join('') + '</table>';
+  if (rival) $('deep').querySelector('.moment b').textContent = rival;
+  for (const b of $('deep').querySelectorAll('[data-s]')) b.onclick = () => { source = b.dataset.s; showDeep(); };
+}
+showWeak = (old => () => { old(); showDeep(); })(showWeak);
+showStats = (old => () => { old(); showDeep(); })(showStats);
+
+// ---- live multiplayer ----
+let online = null, pollTimer, busy = false;
+const mp = (action, match_id = null, arg = {}) => window.dz.call('/rest/v1/rpc/mp', { method: 'POST', body: { action, match_id, arg } });
+const note = text => { $('mpStatus').textContent = text; };
+const guard = fn => async () => { try { await fn(); } catch (e) { note(e.message); } };
+const stored_ = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) || d; } catch { return d; } };
+function enterMatch(id) {
+  online = { id, moves: 0, over: false };
+  coachGame = null; persona = { name: 'Online' }; token++; game = new Chess(); playing = true; thinking = false; premove = sel = null; flagged = false; view = null; rated = []; clock = null;
+  $('mpGame').hidden = false; $('mpResult').innerHTML = ''; draw(); poll();
+}
+async function poll() {
+  clearTimeout(pollTimer);
+  const match = online;
+  if (!match) return;
+  try {
+    const m = await mp('state', match.id);
+    if (match !== online) return;
+    $('mpCancel').hidden = m.status !== 'waiting'; $('mpResign').hidden = $('mpDraw').hidden = $('mpQuick').hidden = m.status !== 'active';
+    if (m.status === 'waiting') note('Waiting for an opponent…');
+    else apply(m);
+  } catch (e) { note(e.message); }
+  clearTimeout(pollTimer);
+  if (match === online && !match.over) pollTimer = setTimeout(poll, 1000);
+}
+function apply(m) {
+  if (!m.me) return;
+  if (!online.color) {
+    online.color = m.me; $('side').value = m.me; flipped = m.me === 'b';
+    game.setHeader('White', m.white_name); game.setHeader('Black', m.black_name); sound('Nf3'); draw();
+  }
+  // apply moves the server has that this board does not
+  while (game.history().length < m.moves.length) {
+    makeMove(parse(m.moves[game.history().length]));
+    const next = premove && game.moves({ verbose: true }).find(x => x.from === premove.from && x.to === premove.to);
+    premove = null;
+    draw();
+    if (next && game.turn() === online.color) { makeMove({ from: next.from, to: next.to, promotion: next.promotion && 'q' }); draw(); sendMove(); break; }
+  }
+  if (m.status === 'active' && game.history().length > m.moves.length) sendMove();
+  const [base, inc] = m.tc.split('+').map(Number), toMove = m.moves.length % 2 ? 'b' : 'w';
+  clock = { w: m.white_ms / 1000, b: m.black_ms / 1000, inc };
+  if (m.status === 'active') clock[toMove] = Math.max(0.05, clock[toMove] - m.used / 1000);
+  showClocks();
+  note(m.status === 'done' ? '' : `${base <= 300 ? 'Blitz' : 'Rapid'} · ${m.ranked ? 'ranked' : 'unranked'} · ${game.turn() === online.color ? 'your turn' : 'their turn'}${m.draw_by ? ' · draw offered' : ''}`);
+  $('mpChat').textContent = m.chat.slice(-5).map(c => `${c.by === 'w' ? m.white_name : m.black_name}: ${c.text}`).join('\n');
+  if (m.status === 'done' && !online.over) finishMatch(m);
+}
+async function sendMove() {
+  const history_ = game.history({ verbose: true }), last_ = history_.at(-1);
+  if (!online || !last_ || last_.color !== online.color || busy) return;
+  busy = true;
+  const result = game.isCheckmate() ? (last_.color === 'w' ? '1-0' : '0-1') : game.isDraw() ? '1/2-1/2' : null;
+  try { await mp('move', online.id, { move: last_.from + last_.to + (last_.promotion || ''), ply: history_.length - 1, result }); poll(); }
+  catch (e) { note(e.message); }
+  busy = false;
+}
+bot = (old => async () => online ? sendMove() : old())(bot);
+function finishMatch(m) {
+  online.over = true; flagged = true; premove = null; game.setHeader('Result', m.result);
+  const win = m.result === (m.me === 'w' ? '1-0' : '0-1'), draw_ = m.result === '1/2-1/2', delta = m.me === 'w' ? m.white_delta : m.black_delta;
+  sound(draw_ ? 'draw' : win ? 'win' : 'loss');
+  const title = `${draw_ ? 'Draw' : win ? 'You won' : 'You lost'} by ${m.reason === 'board' ? (draw_ ? 'the rules' : 'checkmate') : m.reason}${m.ranked ? ` (${delta >= 0 ? '+' : ''}${delta} Elo)` : ''}`;
+  const pgn = game.pgn(), list = stored_('matches', []), color = m.me, opponent = m.opponent, tc = m.tc, ranked = m.ranked;
+  if (!list.some(x => x.id === m.id)) {
+    list.unshift({ id: m.id, pgn, color, rival: color === 'w' ? m.black_name : m.white_name, res: draw_ ? 'Draw' : win ? 'Win' : 'Loss', delta, tc, time: Date.now() });
+    localStorage.setItem('matches', JSON.stringify(list.slice(0, 200)));
+    const s = stored_('mp', { elo: 100, wins: 0 });
+    localStorage.setItem('mp', JSON.stringify({ elo: Math.max(s.elo + delta, 100), wins: s.wins + (win ? 1 : 0) }));
+  }
+  $('mpResult').innerHTML = '<div class="moment"><b></b><br><button id="mpReview">Review game</button> <button id="mpRematch">Rematch</button></div>';
+  $('mpResult').querySelector('b').textContent = title;
+  $('mpReview').onclick = () => { online = null; tab('play'); analyze(pgn, color === 'b'); };
+  $('mpRematch').onclick = guard(async () => enterMatch((await mp('find', null, { tc, ranked, opponent, color: color === 'w' ? 'b' : 'w' })).id));
+  showClocks(); showMatches(); lobby();
+}
+async function lobby() {
+  if (!window.dz?.me()?.approved) return note('Log in with an approved account to play online.');
+  try {
+    const l = await mp('lobby');
+    $('mpCount').textContent = `${l.waiting} waiting in queue · ${l.playing} playing now`;
+    if (l.mine && (!online || online.over) && $('mpResult').innerHTML === '') enterMatch(l.mine);
+    $('mpInvites').innerHTML = '';
+    for (const v of l.invites) {
+      const b = $('mpInvites').appendChild(document.createElement('button'));
+      b.textContent = `Accept ${v.from}'s ${v.tc} ${v.ranked ? 'ranked' : 'unranked'} game`;
+      b.onclick = guard(async () => { await mp('join', v.id); enterMatch(v.id); });
+    }
+    const friends = await window.dz.friends(), kept = $('mpFriend').value;
+    $('mpFriend').innerHTML = '<option value="">Random opponent (ranked)</option>';
+    for (const f of friends) $('mpFriend').add(new Option('Friend: ' + f.username, f.id));
+    $('mpFriend').value = kept;
+  } catch (e) { note(e.message); }
+}
+async function board_() {
+  const cat = $('mpCat').value;
+  if (cat === 'bots' || cat === 'chesscom') return cardBoard(await window.dz.cards(), cat);
+  const rows = await window.dz.call('/rest/v1/rpc/leaderboard', { method: 'POST', body: { cat: $('mpCat').value } });
+  $('mpBoard').innerHTML = '<tr><td>Player</td><td>Elo</td><td>Games</td><td>Win %</td><td>Color</td></tr>';
+  for (const r of rows) { const tr = $('mpBoard').insertRow(); for (const v of [r.username, r.elo, r.played, r.winrate, r.color]) tr.insertCell().textContent = v; }
+}
+$('mpStart').onclick = guard(async () => {
+  if (online && !online.over) return note('Finish or cancel your current game first.');
+  enterMatch((await mp('find', null, { tc: $('mpTc').value, opponent: $('mpFriend').value || null, ranked: $('mpRanked').checked, color: $('mpColor').value })).id);
+});
+$('mpCancel').onclick = guard(async () => { await mp('cancel', online.id); online = null; playing = false; $('mpGame').hidden = true; note('Search cancelled.'); draw(); });
+$('mpResign').onclick = guard(async () => { if (online && confirm('Resign this game?')) { await mp('resign', online.id); poll(); } });
+$('mpDraw').onclick = guard(async () => { if (online) { await mp('draw', online.id); poll(); } });
+function setQuick(list) {
+  $('mpQuick').innerHTML = '';
+  for (const text of list) {
+  const b = $('mpQuick').appendChild(document.createElement('button'));
+  b.textContent = text; b.onclick = guard(async () => { if (online) { await mp('say', online.id, { text }); poll(); } });
+  }
+}
+setQuick(['👍', '😂', '😮', '😢', 'Good luck!', 'Nice move', 'Oops', 'Good game']);
+window.addEventListener('quick', e => setQuick(e.detail));
+window.addEventListener('news', e => notify('📢 ' + e.detail));
+$('mpCat').onchange = () => board_().catch(e => note(e.message));
+$('tab-online').addEventListener('click', () => { lobby(); if (window.dz?.me()?.approved) board_().catch(e => note(e.message)); });
+setInterval(() => { if (!$('onlinePanel').hidden) lobby(); }, 4000);
+function showMatches() {
+  const box = $('multi'), list = stored_('matches', []);
+  box.innerHTML = list.length ? '' : 'No online games yet.'; box.dataset.day = '';
+  for (const g of list) { group(box, g.time); row(box, g.res[0], g.res, `${g.res} vs ${g.rival}`, `${g.tc} · ${g.delta >= 0 ? '+' : ''}${g.delta} Elo`, () => analyze(g.pgn, g.color === 'b')); }
+}
+showMatches();
+
+function cardBoard(people, cat) {
+  const bots = cat === 'bots';
+  const rows = bots ? people.map(p => [p.username, p.card.bot?.elo ?? 100, p.card.bot?.played ?? 0, p.card.bot?.winrate ?? 0, p.card.bot?.color ?? '-'])
+    : people.filter(p => p.card.chess).map(p => [p.username, p.card.chess.rapid ?? '-', p.card.chess.blitz ?? '-', p.card.chess.bullet ?? '-']);
+  rows.sort((a, b) => (+b[1] || 0) - (+a[1] || 0));
+  $('mpBoard').innerHTML = '';
+  for (const r of [bots ? ['Player', 'Elo', 'Games', 'Win %', 'Color'] : ['Player', 'Rapid', 'Blitz', 'Bullet'], ...rows]) {
+    const tr = $('mpBoard').insertRow(); for (const v of r) tr.insertCell().textContent = v;
+  }
+}
+
+window.addEventListener('banner', e => {
+  const { name, css } = e.detail;
+  if (!BANNERS[name]) { BANNERS[name] = css; $('pBanner').add(new Option(name, name)); if (me_.banner === name) showProfile(); }
+});
+
+// ---- profile badges and showcase ----
+const METALS = ['#b87333', '#b9c3cc', '#e0b020'];
+function badges() {
+  const list = goals().map(([title, have, tiers]) => {
+    const got = tiers.filter(t => have >= t).length;
+    if (!got) return null;
+    const metal = METALS[Math.min(2, Math.floor((got - 1) / tiers.length * 3))];
+    return { id: title, name: `${title} ${got}/${tiers.length}`, art: `<svg viewBox="0 0 40 44"><path d="M20 2l17 6v14q-3 14-17 20Q6 36 3 22V8z" fill="${metal}" stroke="#4a3426" stroke-width="2"/><path transform="translate(8 9)" d="${ICONS[title] || ICONS['Crowns earned']}" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>` };
+  }).filter(Boolean);
+  STAGES.forEach(([name, colour], i) => {
+    if (prog.level > (i + 1) * 20) list.push({ id: 'chapter:' + i, name: `${name} chapter`, art: `<svg viewBox="0 0 40 44"><path d="M20 2l17 10v20L20 42 3 32V12z" fill="${colour}" stroke="#4a3426" stroke-width="2"/><text x="20" y="29" text-anchor="middle" font-size="18" font-weight="800" fill="#fff">${i + 1}</text></svg>` });
+  });
+  return list;
+}
+showProfile = (render => () => {
+  render();
+  const all_ = badges(), pinned = stored_('showcase', []).filter(id => all_.some(b => b.id === id));
+  const tile_ = b => `<div class="badge${pinned.includes(b.id) ? ' on' : ''}" data-id="${b.id}" title="${b.name}">${b.art}<small>${b.name}</small></div>`;
+  $('showcase').innerHTML = pinned.map(id => tile_(all_.find(b => b.id === id))).join('');
+  $('badges').innerHTML = all_.length ? all_.map(tile_).join('') : '<p>Unlock achievements to earn badges.</p>';
+  for (const node of $('badges').querySelectorAll('.badge')) node.onclick = () => {
+    const id = node.dataset.id;
+    const next_ = pinned.includes(id) ? pinned.filter(x => x !== id) : [...pinned, id].slice(-3);
+    localStorage.setItem('showcase', JSON.stringify(next_)); showProfile();
+  };
+})(showProfile);
+
+// ---- character creator ----
+// looks are only ever picked from these lists, so another player's data cannot inject markup
+const CC = {
+  skin: { Fair: '#f6d3b8', Peach: '#f0c2a0', Tan: '#d9a178', Brown: '#a86f4c', Dark: '#6f4430' },
+  hair: { Short: 'M31 43Q27 17 50 17t19 26Q66 29 50 28T31 43z', Sweep: 'M31 43Q27 17 50 17t19 26L65 33Q50 24 34 37z', Fringe: 'M31 43Q27 17 50 17t19 26L68 34Q50 39 32 34z', Spikes: 'M31 43L28 26l9 2 2-15 9 8 8-11 4 11 12-3-3 10 4 3-4 14Q66 29 50 29T31 43z', Curls: 'M31 42q-7-6 0-11-3-10 8-10 3-10 11-5 8-5 11 5 11 0 8 10 7 5 0 11-6-13-19-12t-19 12z', Long: 'M31 43Q27 17 50 17t19 26Q66 29 50 28T31 43z', Bun: 'M31 43Q27 17 50 17t19 26Q66 29 50 28T31 43z', Bald: '' },
+  hairColour: { Black: '#1d1a1a', Brown: '#5a3a22', Blond: '#d9b25c', Ginger: '#c0662b', Grey: '#9a9a9a', Blue: '#2f6fb0', Pink: '#c2517f' },
+  eyes: { Brown: '#5a3a22', Blue: '#2f6fb0', Green: '#3f8a4c', Grey: '#66707a', Black: '#1d1a1a' },
+  face: { Smile: '<path d="M42 59q8 7 16 0" fill="none"/>', Neutral: '<path d="M43 61h14" fill="none"/>', Grin: '<path d="M41 58q9 12 18 0z" fill="#fff"/>', Smirk: '<path d="M43 62q9 2 15-5" fill="none"/>', Surprised: '<circle cx="50" cy="61" r="4" fill="#7a2f33"/>' },
+  beard: { None: '', Stubble: '<path d="M36 54q14 8 28 0-3 14-14 16-11-2-14-16z" opacity=".35"/>', Beard: '<path d="M34 50q4 12 16 6 12 6 16-6 0 20-16 22-16-2-16-22z"/>', Moustache: '<path d="M50 56q-6-4-13 3 7 4 13 0 6 4 13 0-7-7-13-3z"/>', Goatee: '<path d="M44 65q6 3 12 0l-3 8h-6z"/>' },
+  clothes: { Hoodie: '<path d="M36 68q3 14 14 14t14-14q-4-3-8-2-1 9-6 10-5-1-6-10-4-1-8 2z" fill="#fff5"/><path d="M45 80l-2 16M55 80l2 14" fill="none"/>', 'T-shirt': '<path d="M41 68q9 10 18 0" fill="none" stroke-width="4"/>', Shirt: '<path d="M40 68l10 11 10-11 4 5-7 9-7-3-7 3-7-9z" fill="#fff"/><path d="M47 80h6l3 16-6 5-6-5z" fill="#c0392b"/>', Jacket: '<path d="M38 68l12 32 12-32-12 6z" fill="#fff"/>', Stripes: '<path d="M20 84q30 6 60 0M16 93q34 7 68 0" fill="none" stroke="#fff" stroke-width="4"/>',
+    champion: '<path d="M32 70l18 30 18-30" fill="none" stroke="#f5c542" stroke-width="6"/><circle cx="50" cy="90" r="6" fill="#f5c542"/>', royal: '<path d="M26 72q24 20 48 0l6 28H20z" fill="#8c1c2b"/><path d="M30 74q20 16 40 0" fill="none" stroke="#fff" stroke-width="6" stroke-dasharray="4 2"/>', armor: '<path d="M22 100q4-24 16-30l12 8 12-8q12 6 16 30z" fill="#aab4bf"/><path d="M50 78v22M34 84q16 8 32 0" fill="none"/>' },
+  colour: { Green: '#4f8a3c', Blue: '#3466a8', Red: '#a83c34', Purple: '#6b4a9a', Yellow: '#e0b23c', Black: '#2e2c33', White: '#e8e4da' },
+  accessory: { None: '', Glasses: '<g fill="none" stroke="#2a2326" stroke-width="2.2"><rect x="35" y="38" width="13" height="10" rx="3"/><rect x="52" y="38" width="13" height="10" rx="3"/><path d="M48 42h4"/></g>', Earring: '<circle cx="30" cy="51" r="2.5" fill="#f5c542"/>', crown: '<path d="M33 24l-3-17 11 8 9-13 9 13 11-8-3 17z" fill="#f5c542"/>', tophat: '<path d="M36 24V3h28v21h10v5H26v-5z" fill="#222"/>', headphones: '<path d="M28 44Q26 14 50 14t22 30" fill="none" stroke="#333" stroke-width="5"/><rect x="24" y="39" width="9" height="15" rx="4" fill="#333"/><rect x="67" y="39" width="9" height="15" rx="4" fill="#333"/>' }
+};
+const LABEL = { champion: 'Champion jacket (10 bot wins)', crown: 'Crown (puzzle level 41)', royal: 'Royal robe', armor: 'Knight armour', tophat: 'Top hat', headphones: 'Headphones' };
+const EARNED = { champion: () => history.filter(g => g.pgn.includes(`[Result "${g.color === 'w' ? '1-0' : '0-1'}"]`)).length >= 10, crown: () => prog.level > 40 };
+const SHOP_ONLY = ['royal', 'armor', 'tophat', 'headphones'];
+function drawCharacter(look = {}, state = 'Static') {
+  const get = k => Object.hasOwn(CC[k], look[k]) ? CC[k][look[k]] : Object.values(CC[k])[0];
+  const skin = get('skin'), hair = get('hairColour'), top = get('colour'), style = Object.hasOwn(CC.hair, look.hair) ? look.hair : 'Short';
+  const behind = style === 'Long' ? '<path d="M28 40Q26 17 50 17t22 23l5 32q-11 8-15-6H38q-4 14-15 6z"/>' : style === 'Bun' ? '<circle cx="50" cy="15" r="9"/>' : '';
+  const mouth = state === 'Static' ? get('face') : '<ellipse cx="50" cy="61" rx="7" ry="3" fill="#7a2f33"><animate attributeName="ry" values="1.5;5;2;4;1.5" dur=".6s" repeatCount="indefinite"/></ellipse>';
+  const wave = state === 'Waving' ? `<g fill="${skin}"><path d="M14 76L9 58q0-3 3-2l4 9-1-17q2-3 4 0l2 16 2-18q3-2 4 1l-1 18 5-11q3-1 3 2l-4 17q-6 9-17 3z"/><animateTransform attributeName="transform" type="rotate" values="-12 20 82;12 20 82;-12 20 82" dur=".8s" repeatCount="indefinite"/></g>` : '';
+  return 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" stroke="#4a3426" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"><clipPath id="c"><circle cx="50" cy="50" r="49"/></clipPath><g clip-path="url(#c)"><rect width="100" height="100" fill="#9fb0bb" stroke="none"/><g fill="${hair}">${behind}</g><path d="M13 100Q16 74 36 68h28q20 6 23 32z" fill="${top}"/><path d="M43 56h14v14q-7 7-14 0z" fill="${skin}"/>${get('clothes')}<ellipse cx="31" cy="44" rx="4" ry="6" fill="${skin}"/><ellipse cx="69" cy="44" rx="4" ry="6" fill="${skin}"/><path d="M32 34q1-14 18-14t18 14v14q-2 18-18 21-16-3-18-21z" fill="${skin}"/><circle cx="42" cy="43" r="2.4" fill="${get('eyes')}"/><circle cx="58" cy="43" r="2.4" fill="${get('eyes')}"/><path d="M37 37q5-3 10 0M53 37q5-3 10 0" fill="none" stroke-width="2.4"/><path d="M50 45q-1 6-3 8q3 3 6 0" fill="none"/>${mouth}<g fill="${hair}">${get('beard')}<path d="${CC.hair[style]}"/></g>${get('accessory')}${wave}</g></svg>`);
+}
+const myLook = stored_('character', {});
+const SELECTS = { clothes: 'ccClothes', accessory: 'ccAccessory' };
+function showCreator() {
+  $('ccImage').src = drawCharacter(myLook);
+  $('ccName').value = myLook.name || '';
+  for (const select of $('ccOptions').querySelectorAll('select')) {
+    const k = select.dataset.k;
+    for (const o of select.options) if (EARNED[o.value]) o.disabled = !EARNED[o.value]();
+    if (myLook[k]) select.value = myLook[k];
+  }
+}
+for (const k of Object.keys(CC)) {
+  const label = $('ccOptions').appendChild(document.createElement('label'));
+  label.textContent = { hairColour: 'Hair colour', face: 'Expression', colour: 'Clothes colour' }[k] || k[0].toUpperCase() + k.slice(1);
+  const select = label.appendChild(document.createElement('select'));
+  select.dataset.k = k; if (SELECTS[k]) select.id = SELECTS[k];
+  // shop items appear here once the shop unlocks them
+  for (const v of Object.keys(CC[k])) if (!SHOP_ONLY.includes(v)) select.add(new Option(LABEL[v] || v, v));
+  select.onchange = () => { myLook[k] = select.value; localStorage.setItem('character', JSON.stringify(myLook)); showCreator(); };
+}
+$('ccName').onchange = () => { myLook.name = $('ccName').value.trim(); localStorage.setItem('character', JSON.stringify(myLook)); };
+$('ccUse').onclick = () => { me_.pic = drawCharacter(myLook); saveProfile(); $('ccMsg').textContent = 'Set as your profile picture.'; };
+async function request(kind) {
+  const name = $('ccName').value.trim();
+  try {
+    if (!/^[A-Za-z0-9 ]{2,16}$/.test(name)) throw new Error('Give it a name of 2 to 16 letters or numbers.');
+    if (!window.dz?.me()?.approved) throw new Error('Log in to send requests.');
+    await window.dz.call('/rest/v1/characters', { method: 'POST', body: { name, look: myLook, kind, elo: kind === 'bot' ? Math.min(2000, Math.max(100, +$('ccElo').value || 800)) : null } });
+    $('ccMsg').textContent = 'Sent to the admin.';
+  } catch (e) { $('ccMsg').textContent = e.message; }
+}
+$('ccBot').onclick = () => request('bot');
+$('ccAvatar').onclick = () => request('avatar');
+// approved characters join the bot list and the profile pictures for everyone
+const community = {};
+face = (old => (name, state) => community[name] ? drawCharacter(community[name], state) : old(name, state))(face);
+async function loadCharacters() {
+  if (!window.dz?.me()?.approved) return;
+  const rows = await window.dz.call('/rest/v1/characters?select=*&order=id');
+  BOTS.Community = [];
+  for (const c of rows.filter(x => x.approved)) {
+    if (c.kind === 'bot' && (!POOL[c.name] || community[c.name])) {
+      community[c.name] = c.look; POOL[c.name] = [c.name, c.elo, '', 'friendly']; BOTS.Community.push(POOL[c.name]);
+    } else if (c.kind === 'avatar' && !document.querySelector(`#pics [data-id="${c.id}"]`)) {
+      const img = new Image(); img.src = drawCharacter(c.look); img.dataset.id = c.id; img.title = c.name;
+      img.onclick = () => { me_.pic = img.src; saveProfile(); };
+      $('pics').append(img);
+    }
+  }
+  drawBots();
+  const box = $('adminChars'); box.innerHTML = '';
+  if (!window.dz.me().is_admin) return;
+  box.innerHTML = '<h3>Character requests</h3>';
+  for (const c of rows) {
+    const row_ = box.appendChild(document.createElement('div')); row_.className = 'person';
+    const img = row_.appendChild(new Image(44, 44)); img.src = drawCharacter(c.look);
+    row_.appendChild(document.createElement('span')).textContent = `${c.name} · ${c.kind}${c.elo ? ' ' + c.elo : ''}${c.approved ? ' (live)' : ''}`;
+    const button = (text, options) => { const b = row_.appendChild(document.createElement('button')); b.textContent = text; b.onclick = async () => { await window.dz.call(`/rest/v1/characters?id=eq.${c.id}`, options); if (options.method === 'DELETE') { delete community[c.name]; delete POOL[c.name]; } await loadCharacters(); }; };
+    if (!c.approved) button('Approve', { method: 'PATCH', body: { approved: true } });
+    button('Delete', { method: 'DELETE' });
+  }
+}
+for (const t of ['tab-play', 'tab-admin', 'tab-profile']) $(t).addEventListener('click', () => loadCharacters().catch(() => {}));
+$('tab-creator').addEventListener('click', showCreator);
+setTimeout(() => loadCharacters().catch(() => {}), 5000);
+
+// ---- admin extras: granted achievements, achievement rewards, bot ratings, logs ----
+let granted = stored_('granted', {}), rewards_ = stored_('achRewards', []);
+const baseElo = Object.fromEntries(Object.values(POOL).map(b => [b[0], b[1]]));
+goals = (old => () => old().map(([title, have, tiers, unit]) => [title, Math.max(have, granted[title] || 0), tiers, unit]))(goals);
+const HEX = /^#[0-9a-f]{6}$/i;
+const earned_ = r => (goals().find(g => g[0] === r.title)?.[1] || 0) >= r.tier;
+function applyBotElo(map) {
+  for (const [name, elo] of Object.entries(baseElo)) if (POOL[name]) POOL[name][1] = Math.min(2000, Math.max(100, +map[name] || elo));
+  drawBots();
+}
+showProfile = (render => () => {
+  render();
+  // effects and gradients listed as rewards stay locked until the achievement is reached
+  for (const o of $('pEffect').options) o.disabled = rewards_.some(r => r.type === 'effect' && r.value === o.value) && !rewards_.some(r => r.value === o.value && earned_(r));
+  for (const b of $('palette').querySelectorAll('.gradient')) b.remove();
+  for (const r of rewards_.filter(r => r.type === 'gradient' && earned_(r))) {
+    const colours = r.value.split(',').map(x => x.trim());
+    if (colours.length !== 2 || !colours.every(c => HEX.test(c))) continue;
+    const b = $('palette').appendChild(document.createElement('button'));
+    b.className = 'gradient'; b.style.background = `linear-gradient(90deg,${colours})`; b.title = `${r.title} reward`;
+    b.onclick = e => { e.preventDefault(); me_.gradient = colours; saveProfile(); };
+  }
+  const name = $('myName'), g = me_.gradient;
+  name.style.backgroundImage = g?.every(c => HEX.test(c)) ? `linear-gradient(90deg,${g})` : '';
+  name.style.webkitBackgroundClip = g ? 'text' : ''; name.style.webkitTextFillColor = g ? 'transparent' : '';
+})(showProfile);
+// picking a plain colour replaces a gradient
+$('palette').addEventListener('click', e => { if (e.target.tagName === 'BUTTON' && !e.target.classList.contains('gradient')) delete me_.gradient; }, true);
+async function syncAdmin() {
+  if (!window.dz?.me()?.approved) return;
+  const api = (path, o) => window.dz.call('/rest/v1/' + path, o);
+  const [config, mine] = await Promise.all([api('app_config?key=in.(botElo,achRewards)&select=key,value'), api(`granted?user_id=eq.${window.dz.me().id}&select=title,tier`)]);
+  const get = k => config.find(c => c.key === k)?.value;
+  rewards_ = get('achRewards') || []; granted = Object.fromEntries(mine.map(g => [g.title, g.tier]));
+  localStorage.setItem('achRewards', JSON.stringify(rewards_)); localStorage.setItem('granted', JSON.stringify(granted));
+  applyBotElo(get('botElo') || {});
+}
+async function adminExtras_() {
+  const box = $('adminMore'); box.innerHTML = '';
+  if (!window.dz?.me()?.is_admin) return;
+  const api = (path, o) => window.dz.call('/rest/v1/' + path, o);
+  const [logs, people, config] = await Promise.all([api('logs?select=at,text&order=id.desc&limit=50'), api('profiles?select=id,username&order=username'), api('app_config?key=in.(botElo,achRewards)&select=key,value')]);
+  const map = config.find(c => c.key === 'botElo')?.value || {}, list = config.find(c => c.key === 'achRewards')?.value || [];
+  const add = (tag, text = '', props = {}) => box.appendChild(Object.assign(document.createElement(tag), { textContent: text, ...props }));
+  const select = values => { const s = add('select'); for (const [text, value = text] of values) s.add(new Option(text, value)); return s; };
+  const button = (text, fn) => add('button', text, { onclick: async () => { try { await fn(); await syncAdmin(); await adminExtras_(); } catch (e) { alert(e.message); } } });
+  const save = (key, value) => api(`app_config?key=eq.${key}`, { method: 'PATCH', body: { value } });
+  const titles = goals().map(g => [g[0]]);
+  add('h3', 'Bot ratings');
+  const bot_ = select(Object.keys(baseElo).map(n => [`${n} (${POOL[n][1]})`, n])), elo = add('input', '', { type: 'number', placeholder: 'New Elo' });
+  button('Set rating', () => save('botElo', { ...map, [bot_.value]: +elo.value }));
+  add('h3', 'Grant an achievement');
+  const who = select(people.map(p => [p.username, p.id])), title = select(titles), tier = add('input', '', { type: 'number', placeholder: 'Level to grant' });
+  button('Grant', () => api('granted', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates' }, body: { user_id: who.value, title: title.value, tier: +tier.value } }));
+  add('h3', 'Achievement rewards');
+  for (const [i, r] of list.entries()) { add('p', `${r.title} at ${r.tier}: ${r.type} ${r.value}`); button('Remove', () => save('achRewards', list.filter((_, n) => n !== i))); }
+  const t2 = select(titles), at = add('input', '', { type: 'number', placeholder: 'At level' }), type = select([['gradient'], ['effect']]), value = add('input', '', { placeholder: '#ff0000,#0000ff or effect name' });
+  button('Add reward', () => save('achRewards', [...list, { title: t2.value, tier: +at.value, type: type.value, value: value.value.trim().toLowerCase() }]));
+  add('p', 'Effect names: glow, rainbow, shine, neon, fire, pulse, wave, outline.');
+  add('h3', 'Server log (latest 50)');
+  for (const l of logs) add('small', `${new Date(l.at).toLocaleString()} · ${l.text}`, { style: 'display:block' });
+}
+for (const t of ['tab-play', 'tab-profile', 'tab-achievements', 'tab-awards']) $(t)?.addEventListener('click', () => syncAdmin().catch(() => {}));
+$('tab-admin').addEventListener('click', () => adminExtras_().catch(e => $('adminMore').textContent = e.message));
+setTimeout(() => syncAdmin().catch(() => {}), 6000);
